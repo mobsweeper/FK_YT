@@ -64,6 +64,8 @@ public partial class MainWindow : Window
     private VolumeUpdate? _pendingVolume;
     private Task _volumeTask=Task.CompletedTask;
     private bool _volumeDraining;
+    private Task _audioNormalizationTask=Task.CompletedTask;
+    private bool _audioNormalizationBusy,_updatingAudioNormalization;
     private int _playingListGeneration=-1,_playingIndex=-1,_autoplayHandledGeneration=-1,_autoplayEpoch;
     private bool _updatingQuality,_updatingSpeed,_updatingHistorySync;
     private string _qualityKey="";
@@ -110,6 +112,7 @@ public partial class MainWindow : Window
         _store=new(paths);_settings=_store.LoadSettings();InitializeUiLanguage();
         _browseTitle=UiText.T("홈 추천","Home recommendations","ホームのおすすめ");
         _session=new(paths);_feed=new(paths);_youtube=new(paths,_session);_player=new(paths);
+        _player.SetPlaybackPreferences(_settings.Volume,_settings.Speed);
         InitializeComponent();
         InitializeToolUpdates();
         InitializeUiLanguageSelector();
@@ -132,6 +135,8 @@ public partial class MainWindow : Window
         HistorySyncCheck.IsChecked=_settings.SyncHistory;PlaylistUrlBox.Text=_settings.PlaylistUrl;VolumeSlider.Value=_settings.Volume;
         HideMembersCheck.IsChecked=_settings.HideMembersOnly;AutoPlayCheck.IsChecked=_settings.AutoPlayNext;IncognitoCheck.IsChecked=_settings.Incognito;
         AudioOnlyCheck.IsChecked=_settings.AudioOnly;
+        AudioNormalizationCheck.IsChecked=_settings.AudioNormalizationEnabled;
+        _audioNormalizationTask=_player.SetVolumeNormalizationAsync(_settings.AudioNormalizationEnabled);
         foreach(ComboBoxItem i in SpeedCombo.Items)if(i.Tag?.ToString()==_settings.Speed.ToString(CultureInfo.InvariantCulture))SpeedCombo.SelectedItem=i;
         _player.SnapshotChanged+=snapshot=>Dispatcher.BeginInvoke(()=>OnSnapshot(snapshot));
         _player.PlaybackError+=failure=>Dispatcher.BeginInvoke(()=>OnPlaybackFailure(failure));
@@ -155,7 +160,7 @@ public partial class MainWindow : Window
         else if(_session.HasSessionRecoveryFailure){ShowPanel("settings");SetStatus(()=>UiText.T("이전 계정 변경이 완료되지 않았습니다. Firefox 연결 또는 쿠키 가져오기로 새로 연결하세요.","The previous account change was not completed. Reconnect through Firefox or cookie import.","前回のアカウント変更が完了していません。Firefox 接続または Cookie のインポートで再接続してください。"));}
         else if(_settings.Incognito)ShowIncognitoLanding();
         else if(_session.IsConnected){if(await ReloadChannelsAsync())await OpenFeedWithUiTitleAsync("home",()=>UiText.T("홈 추천","Home recommendations","ホームのおすすめ"));}
-        else {WelcomePanel.Visibility=Visibility.Visible;MoreButton.Visibility=Visibility.Collapsed;SetStatus(()=>UiText.T("검색어 또는 YouTube 주소로 시작하세요. 개인 추천은 로그인 연결이 필요합니다.","Start with a search or YouTube URL. Personal recommendations require a sign-in connection.","検索語または YouTube URL を入力してください。自分へのおすすめにはログイン接続が必要です。"));}
+        else ShowStartPage();
         StartHistoryOutboxWorker();RefreshHistoryOutboxUi();
         if(_store.SettingsLoadFailureMessage is {} settingsWarning)SetStatus(settingsWarning);
         if(_profileListWarning is {} profileWarning)
@@ -188,9 +193,12 @@ public partial class MainWindow : Window
     private void ShowPanel(string panel)
     {
         if(panel!="player"){CloseDescriptionPopup();if(!HasActivePopout)CancelAuthenticationSkip(clearNotice:true);}
+        if(panel!="browse")CloseFeedFind(false);
         BrowsePanel.Visibility=panel=="browse"?Visibility.Visible:Visibility.Collapsed;
         PlayerPanel.Visibility=panel=="player"?Visibility.Visible:Visibility.Collapsed;
         SettingsPanel.Visibility=panel=="settings"?Visibility.Visible:Visibility.Collapsed;
+        ShortcutsPopup.IsOpen=false;
+        UpdateSelectedSection(panel);
         if(panel!="player" && _fullscreen)ToggleFullscreen();
         ApplyPlayerViewLayout();
     }
@@ -200,6 +208,12 @@ public partial class MainWindow : Window
         var view=++_viewGeneration;
         if(tag=="settings"){if(!await PrepareMainNavigationAsync() || view!=_viewGeneration)return;ShowPanel("settings");UpdateToolState();return;}
         if(tag=="localhistory"){await ShowLocalHistoryAsync();return;}
+        if(tag=="home" && (_settings.Incognito || !_session.IsConnected))
+        {
+            if(!await PrepareMainNavigationAsync() || view!=_viewGeneration)return;
+            ShowStartPage();
+            return;
+        }
         if(!await PrepareMainNavigationAsync() || view!=_viewGeneration)return;await OpenFeedAsync(tag,tag);
     }
     private async void Search_Click(object sender,RoutedEventArgs e)=>await SearchAsync();
@@ -211,7 +225,11 @@ public partial class MainWindow : Window
         if(YouTubeService.TryPlaylistUrl(input,out var playlist))
         {var playlistView=++_viewGeneration;if(await PrepareMainNavigationAsync() && playlistView==_viewGeneration)await OpenFeedWithUiTitleAsync(playlist,()=>UiText.T("재생목록 · 믹스","Playlist · Mix","再生リスト・ミックス"));return;}
         if(YouTubeService.TryVideoUrl(input,out var id,out var canonical))
-        {await PlayVideoAsync(new(){Id=id,Url=canonical,Title=UiText.T("YouTube 영상 · ","YouTube video · ","YouTube 動画・")+id});return;}
+        {
+            await PlayVideoAsync(new(){Id=id,Url=canonical,NeedsLinkTitle=true,Title=UiText.T("YouTube 영상 · ","YouTube video · ","YouTube 動画・")+id},
+                explicitStart:YouTubeService.VideoStartSeconds(input));
+            return;
+        }
         string source=YouTubeService.TryNormalizeYouTubeUrl(input,out var url)?url:"search:"+input;
         var view=++_viewGeneration;if(!await PrepareMainNavigationAsync() || view!=_viewGeneration)return;await OpenFeedWithUiTitleAsync(source,()=>source.StartsWith("search:")?UiText.F("‘{0}’ 검색 결과","Search results for ‘{0}’","「{0}」の検索結果",input):UiText.T("채널 · 재생목록","Channel · Playlist","チャンネル・再生リスト"));
     }
@@ -319,6 +337,7 @@ public partial class MainWindow : Window
     }
     private void ClearDisplayedItems()
     {
+        CloseFeedFind(false);
         _items.Clear();_rows.Clear();
         // Keep playback exclusions independent of a new feed: explicit
         // searches must still show matching videos/channels for manual choice.
@@ -334,11 +353,13 @@ public partial class MainWindow : Window
     {
         if(IsDismissed(item))return;
         _items.Add(item);AppendFeedRowItem(item);ItemCount.Text=UiText.F("{0:N0}개","{0:N0} items","{0:N0} 件",_items.Count);
+        IncludeNewFeedMatch(item);
         NotifyPlaybackQueueChanged();
     }
     private async void Feed_ScrollChanged(object sender,ScrollChangedEventArgs e)
     {
-        if (!_ready || BrowsePanel.Visibility != Visibility.Visible || !_hasMore || _loading) return;
+        if (!_ready || BrowsePanel.Visibility != Visibility.Visible || !_hasMore || _loading ||
+            FeedFindBar.Visibility == Visibility.Visible) return;
 
         // WPF can move the scroll offset while measuring resized cards, even before the rows reflow.
         if (_feedReflowTimer.IsEnabled || _reflowingFeed || e.ViewportWidthChange != 0 || e.ViewportHeightChange != 0) return;
@@ -352,7 +373,13 @@ public partial class MainWindow : Window
         if(AccountWorkBlocked)return;
         if(SettingsPanel.Visibility==Visibility.Visible){UpdateToolState();return;}
         if(PlayerPanel.Visibility==Visibility.Visible){if(_current!=null){_relatedTask=LoadRelatedAsync(_current,_videoMetadataGeneration);await _relatedTask;}return;}
-        if(!_hasFeed){await ShowLocalHistoryAsync();return;}
+        if(!_hasFeed)
+        {
+            if(_source=="localhistory")await ShowLocalHistoryAsync();
+            else if(_settings.Incognito || !_session.IsConnected)ShowStartPage();
+            else await OpenFeedAsync("home","home");
+            return;
+        }
         if(_loading && _feedNavigationMetadata!=null){SetStatus(()=>UiText.T("분류 목록을 불러오는 중입니다. 조회가 끝난 뒤 새로고침할 수 있습니다.","The category list is loading. You can refresh after it finishes.","分類一覧を読み込んでいます。取得完了後に更新できます。"));return;}
         if(!_loading && _feedNavigationMetadata?.Filters.FirstOrDefault(f=>f.Selected) is {} selected){await SelectFeedFilterAsync(selected.Id);return;}
         await OpenFeedCoreAsync(_source,_browseTitle,_pageTextFactory);
@@ -397,7 +424,7 @@ public partial class MainWindow : Window
         _playPauseIntent=preserveWatch?_playPauseIntent??new(_snapshot?.Paused??_pausedPlaybackIntent):new(false);
         var pauseIntent=_playPauseIntent;
         _pausedPlaybackIntent=pauseIntent.Paused;
-        UpdatePauseControls();
+        ClearLinkReceipt();
         // Preserve a new selection's history intent when a quality reload
         // supersedes its first load before that selection has been accepted.
         if(!preserveWatch)
@@ -424,6 +451,7 @@ public partial class MainWindow : Window
         using var cts=CancellationTokenSource.CreateLinkedTokenSource(_accountCts.Token,recoveryToken);_videoCts=cts;
         var token=cts.Token;var entered=false;var succeeded=false;var loadSubmitted=false;var cleanupAttempted=false;var loadFailed=false;
         CookieLease? loadCookie=null;long cookieGeneration=0;MpvPlayerService.PlaybackOwner? loadOwner=null;
+        UpdatePauseControls();
         var generation=++_videoGeneration;_activePlaybackRecoveryToken=recoveryToken;_lastPlaybackAccessCode=null;_expectedMediaGeneration=-1;_current=item;_snapshot=null;_hasLoadedCurrent=false;_hasObservedPositivePosition=false;_canSaveZeroPosition=false;SetSyncUiText(()=>"");ResetSeekInteraction();SeekSlider.IsEnabled=false;
         _playbackSetupGeneration=-1;
         var qualityNoticeCleared=ClearDeferredLiveQuality();_activePlaybackMaxHeight=requestedHeight;
@@ -437,6 +465,8 @@ public partial class MainWindow : Window
         if(!preserveWatch){_watch.Reset();_historyWatch.Reset();_historyEventId=Guid.NewGuid().ToString("N");SelectPlaybackQueue(item);_autoplaySeen.Add(item.Id);}
         _lastValidPosition=start;_lastValidDuration=item.Duration??0;
         PlayingTitle.Text=item.Title;
+        _playbackSetupFailed=false;
+        ResetPlaybackDisplay();
         if(!preserveWatch){CommentsList.ItemsSource=null;SetCommentUiText(()=>UiText.T("댓글 보기를 누르면 불러옵니다.","Click Comments to load them.","「コメント」を押すと読み込みます。"));}
         if(!HasPlaybackPopout){ShowPanel("player");if(!IsInTray)PlayPauseButton.Focus();}
         SetStatus(()=>UiText.T("영상을 준비하는 중…","Preparing the video…","動画を準備中…"));UpdateUpNext();
@@ -471,6 +501,7 @@ public partial class MainWindow : Window
             if(AccountWorkBlocked || generation!=_videoGeneration || playbackAccount!=RatingAccountStamp)return false;
             if(VideoHost.Handle==0){UpdateLayout();await Dispatcher.InvokeAsync(()=>{},DispatcherPriority.Loaded);}
             token.ThrowIfCancellationRequested();
+            await _audioNormalizationTask.WaitAsync(token);
             if(!_playerStarted){await _player.StartAsync(VideoHost.Handle);_playerStarted=true;}
             if(AccountWorkBlocked || token.IsCancellationRequested || generation!=_videoGeneration || playbackAccount!=RatingAccountStamp)return false;
             loadOwner=_player.CapturePlaybackOwner();
@@ -486,7 +517,12 @@ public partial class MainWindow : Window
                 var status=await _youtube.GetPlaybackStatusAsync(item.Url,token,playbackIncognito);
                 token.ThrowIfCancellationRequested();
                 if(AccountWorkBlocked || generation!=_videoGeneration || playbackAccount!=RatingAccountStamp || !ReferenceEquals(_videoCts,cts))return false;
-                item=ReplaceCurrentMetadata(item with{LiveStatus=status.LiveStatus});
+                item=ReplaceCurrentMetadata(item with
+                {
+                    LiveStatus=status.LiveStatus,
+                    Title=item.NeedsLinkTitle && status.Title is {} actualTitle?actualTitle:item.Title,
+                    NeedsLinkTitle=item.NeedsLinkTitle && status.Title is null
+                });
                 playbackStatus=status.LiveStatus;
                 if(status.LiveStatus=="unknown")throw new InvalidDataException(UiText.T("영상 상태를 확인하지 못했습니다. 다시 열어 주세요.","Could not confirm the video status. Open it again.","動画の状態を確認できませんでした。開き直してください。"));
                 _liveFromStartPlayback=status.IsLive && !liveEdge;
@@ -584,7 +620,10 @@ public partial class MainWindow : Window
                     _player.RetainPlaybackCookies(loadOwner,loadCookie);_playCookie=null;
                 }
             }
-            if(ReferenceEquals(_videoCts,cts))_videoCts=null;NotifyPlaybackQueueChanged();if(entered)_videoStartGate.Release();
+            if(ReferenceEquals(_videoCts,cts))_videoCts=null;
+            NotifyPlaybackQueueChanged();
+            if(entered)_videoStartGate.Release();
+            if(!_closing && generation==_videoGeneration)UpdatePauseControls();
             if(!succeeded && _liveFromStartPlayback && generation==_videoGeneration)
             {
                 _liveEndHandledGeneration=generation;
@@ -599,7 +638,12 @@ public partial class MainWindow : Window
                     _playbackSetupGeneration=generation;
                     CompletePlaybackSelection();
                 }
-                else FinishCustomQueuePlayback(customQueueEntry,generation,false);
+                else
+                {
+                    _playbackSetupFailed=true;
+                    ResetPlaybackDisplay();
+                    FinishCustomQueuePlayback(customQueueEntry,generation,false);
+                }
                 UpdateSkipButtons();
             }
         }
@@ -633,9 +677,20 @@ public partial class MainWindow : Window
         var observedZeroSeek=isVodPosition && _pendingSeek==0 && _pendingLiveSeek is null &&
             snapshot.Loaded && !snapshot.Seeking && !snapshot.Ended && snapshot.Position==0 &&
             (_clock.Elapsed.TotalSeconds-_pendingSeekAt) is >=0 and <=5;
-        if(_pendingSeek.HasValue && ((!snapshot.Seeking && Math.Abs(snapshot.Position-_pendingSeek.Value)<1 &&
-            (_pendingLiveSeek is null || _pendingLiveSeek.Acknowledged)) || _clock.Elapsed.TotalSeconds-_pendingSeekAt>5))
-        {_pendingSeek=null;_pendingLiveSeek=null;_pendingLiveSeekTimer.Stop();}
+        if(_pendingSeek is {} target)
+        {
+            var expired=_clock.Elapsed.TotalSeconds-_pendingSeekAt>=5;
+            var nearTarget=!snapshot.Seeking && Math.Abs(snapshot.Position-target)<1;
+            var settled=_pendingLiveSeek is {} live
+                ? (nearTarget && live.Acknowledged) || expired
+                : snapshot.Ended || (snapshot.Loaded && !snapshot.Seeking && snapshot.PositionRevision>_positionBeforeSeek &&
+                    (nearTarget || (expired && !_vodSeekInFlight && snapshot.PositionRevision!=previous?.PositionRevision)));
+            if(settled)
+            {
+                _pendingSeek=null;_pendingLiveSeek=null;_pendingLiveSeekTimer.Stop();
+                _seekRecheck?.Cancel();
+            }
+        }
         UpdatePopoutSnapshot(snapshot);
         if(snapshot.HasEverLoaded)_hasLoadedCurrent=true;
         CompletePlaybackSelection();
@@ -679,7 +734,7 @@ public partial class MainWindow : Window
         _commentsCts?.Cancel();_qualityCts?.Cancel();_relatedCts?.Cancel();_prefetchCts?.Cancel();
         CancelSubtitleOperations();NotifyPlaybackQueueChanged();
         _pendingVolume=null;
-        var pending=Task.WhenAll(_ratingTasks.Concat(_subtitleTasks).Concat(_accountReadTasks).Append(_historyWorkerTask).Append(_authenticationSkipTask).Append(_volumeTask).Append(_liveRecoveryTask).ToArray());
+        var pending=Task.WhenAll(_ratingTasks.Concat(_subtitleTasks).Concat(_accountReadTasks).Append(_historyWorkerTask).Append(_authenticationSkipTask).Append(_volumeTask).Append(_audioNormalizationTask).Append(_liveRecoveryTask).ToArray());
         try{await pending.WaitAsync(TimeSpan.FromSeconds(5));}
         catch(TimeoutException error)
         {
@@ -984,7 +1039,7 @@ public partial class MainWindow : Window
         if(!_closing && (!TryPersistHistoryDraft() || !SavePosition()))return false;
         if(!ClosePopoutForPlaybackStop())return false;
         var generation=++_videoGeneration;_videoMetadataGeneration++;_videoCts?.Cancel();_commentsCts?.Cancel();_qualityCts?.Cancel();_current=null;_snapshot=null;_playbackSetupGeneration=-1;_pausedPlaybackIntent=false;_playPauseIntent=null;ResetSeekInteraction();
-        _activeAudioOnly=false;RefreshAudioPlaybackUi();
+        _activeAudioOnly=false;RefreshAudioPlaybackUi();ClearLinkReceipt();TimestampButton.IsEnabled=false;
         ClearDeferredLiveQuality();
         _liveFromStartPlayback=false;_liveEdgePlayback=false;
         RefreshLiveControls(null);
@@ -1008,12 +1063,29 @@ public partial class MainWindow : Window
     }
     private async void Back_Click(object sender,RoutedEventArgs e){if(AccountWorkBlocked)return;var view=++_viewGeneration;if(await PrepareMainNavigationAsync() && !AccountWorkBlocked && view==_viewGeneration)ShowPanel("browse");}
     private async void Pause_Click(object sender,RoutedEventArgs e)=>await TogglePlaybackPauseAsync();
+    // mpv is idle after normal EOF. Toggling its pause property cannot replay
+    // the file. A stale generation or an error must never start a new load.
+    internal static bool CanReplayVod(PlaybackSnapshot? snapshot,string? currentLiveStatus,bool loading) =>
+        !loading && snapshot is { Ended:true, EndReason:"eof", HasEverLoaded:true, AuthenticationRequired:false,
+            ErrorMessage:null, ErrorCode:null, FailureClassificationPending:false } &&
+        snapshot.LiveStatus is not ("is_live" or "is_upcoming" or "post_live") &&
+        currentLiveStatus is not ("is_live" or "is_upcoming" or "post_live");
+    private bool CanReplayCurrent => _current is { } video && _snapshot is { } state &&
+        state.MediaGeneration==_expectedMediaGeneration && state.VideoUrl==video.Url &&
+        CanReplayVod(state,video.LiveStatus,_videoCts is not null);
+    private string PlaybackActionText()
+    {
+        if(CanReplayCurrent)return UiText.T("다시 재생","Replay","もう一度再生");
+        return (_playPauseIntent?.Paused??_snapshot?.Paused??_pausedPlaybackIntent)
+            ?UiText.T("재생","Play","再生"):UiText.T("일시정지","Pause","一時停止");
+    }
     private void UpdatePauseControls()
     {
-        var paused=_playPauseIntent?.Paused??_snapshot?.Paused??_pausedPlaybackIntent;
-        var label=paused?UiText.T("재생","Play","再生"):UiText.T("일시정지","Pause","一時停止");
+        var paused=CanReplayCurrent || (_playPauseIntent?.Paused??_snapshot?.Paused??_pausedPlaybackIntent);
+        var label=PlaybackActionText();
         if(_appearanceReady)
         {
+            TimestampButton.IsEnabled=CanShareCurrentPosition;
             PlayPauseIcon.Data=paused?PlayButtonGeometry:PauseButtonGeometry;
             PlayPauseButton.ToolTip=label;
             AutomationProperties.SetName(PlayPauseButton,label);
@@ -1023,6 +1095,14 @@ public partial class MainWindow : Window
     private async Task TogglePlaybackPauseAsync()
     {
         if(AccountWorkBlocked || (!_playerStarted && _videoCts is null) || _current is null)return;
+        if(CanReplayCurrent)
+        {
+            _autoplayIntentRevision++;
+            NotifyPlaybackQueueChanged();
+            _playPauseIntent=new(false);
+            await PlayVideoAsync(_current,preserveWatch:true,explicitStart:0,rememberHistory:false);
+            return;
+        }
         var intent=_playPauseIntent??=new(_snapshot?.Paused??_pausedPlaybackIntent);
         var request=intent.Toggle();var generation=_videoGeneration;var account=RatingAccountStamp;var token=_accountCts.Token;
         _pausedPlaybackIntent=intent.Paused;UpdatePauseControls();
@@ -1079,6 +1159,11 @@ public partial class MainWindow : Window
     }
     private void ResetSeekInteraction()
     {
+        _vodSeekSerial++;
+        _vodSeekInFlight=false;
+        _seekRecheck?.Cancel();
+        _popoutSeekDragging=false;
+        if(_popoutSeek is not null && Mouse.Captured==_popoutSeek)_popoutSeek.ReleaseMouseCapture();
         _seekDragging=false;_pendingSeek=null;_pendingLiveSeek=null;_latestLiveSeek=null;_pendingLiveSeekTimer.Stop();
         foreach(var command in _liveSeekCommands.ToArray())command.Cancel();
         if(Mouse.Captured==SeekSlider)SeekSlider.ReleaseMouseCapture();
@@ -1089,13 +1174,59 @@ public partial class MainWindow : Window
         var clamped=ClampPlaybackSeek(SeekSlider.Value);_seekDragging=false;
         if(!_playerStarted || _snapshot?.Loaded!=true || clamped is not {} target)return;
         if(IsLivePlayback){await SeekLiveAsync(target);return;}
-        _pendingSeek=target;_pendingSeekAt=_clock.Elapsed.TotalSeconds;
-        await PlayerCommandAsync("seek",target,"absolute+exact");
+        await SeekVodAsync(target);
+    }
+    private void AudioNormalization_Changed(object sender,RoutedEventArgs e)
+    {
+        if(!_ready || _updatingAudioNormalization)return;
+        if(AccountWorkBlocked || _audioNormalizationBusy){RestoreAudioNormalizationCheck();return;}
+        var enabled=AudioNormalizationCheck.IsChecked==true;
+        if(enabled==_settings.AudioNormalizationEnabled)return;
+        // Admit one preference transaction at a time. Other settings saves keep
+        // the committed value while the player verifies the native change.
+        _audioNormalizationBusy=true;AudioNormalizationCheck.IsEnabled=false;
+        _audioNormalizationTask=ChangeAudioNormalizationAsync(enabled);
+    }
+    private async Task ChangeAudioNormalizationAsync(bool enabled)
+    {
+        var previous=_settings.AudioNormalizationEnabled;
+        var restoringAfterSaveFailure=false;
+        try
+        {
+            await _player.SetVolumeNormalizationAsync(enabled);
+            _settings.AudioNormalizationEnabled=enabled;
+            if(TrySaveSettings())return;
+            _settings.AudioNormalizationEnabled=previous;
+            restoringAfterSaveFailure=true;
+            await _player.SetVolumeNormalizationAsync(previous);
+        }
+        catch(Exception error)when(error is IOException or InvalidOperationException or TimeoutException or Win32Exception or OperationCanceledException or JsonException)
+        {
+            _settings.AudioNormalizationEnabled=previous;
+            if(!_closing)SetStatus(()=>restoringAfterSaveFailure
+                ?UiText.T("설정을 저장하지 못했고 이전 음량 처리 복원도 확인하지 못했습니다. 영상을 다시 열어 주세요.","Settings could not be saved, and the previous volume processing could not be confirmed restored. Reopen the video.","設定を保存できず、以前の音量処理への復元も確認できませんでした。動画を開き直してください。")
+                :UiText.T("음량 균일화 변경을 완료하지 못했습니다. 영상을 다시 연 뒤 설정을 확인하세요.","Could not complete the volume normalization change. Reopen the video and check the setting.","音量の均一化の変更を完了できませんでした。動画を開き直し、設定を確認してください。"));
+        }
+        finally
+        {
+            _audioNormalizationBusy=false;
+            RestoreAudioNormalizationCheck();
+            AudioNormalizationCheck.IsEnabled=true;
+        }
+    }
+    private void RestoreAudioNormalizationCheck()
+    {
+        _updatingAudioNormalization=true;
+        try{AudioNormalizationCheck.IsChecked=_settings.AudioNormalizationEnabled;}
+        finally{_updatingAudioNormalization=false;}
     }
     private void Volume_Changed(object sender,RoutedPropertyChangedEventArgs<double> e)
     {
         if(!_ready)return;
         _settings.Volume=e.NewValue;
+        if(e.NewValue>0)_settings.LastAudibleVolume=e.NewValue;
+        else if(e.OldValue>0)_settings.LastAudibleVolume=e.OldValue;
+        _player.SetPlaybackPreferences(_settings.Volume,_settings.Speed);
         if(!_playerStarted || AccountWorkBlocked)return;
         _pendingVolume=new(e.NewValue,_videoGeneration,_player.Snapshot.MediaGeneration,RatingAccountStamp);
         if(_volumeDraining)return;
@@ -1136,6 +1267,7 @@ public partial class MainWindow : Window
             finally{_updatingSpeed=false;}
             return;
         }
+        _player.SetPlaybackPreferences(_settings.Volume,_settings.Speed);
         if(_playerStarted)await PlayerCommandAsync("set_property","speed",_settings.Speed);
     }
     private async void Quality_Changed(object sender,SelectionChangedEventArgs e)
@@ -1167,12 +1299,64 @@ public partial class MainWindow : Window
     private async void Window_KeyDown(object sender,KeyEventArgs e)
     {
         DescriptionPopup_KeyDown(sender,e);if(e.Handled)return;
+        if(ShortcutsPopup.IsOpen && e.Key==Key.Escape)
+        {e.Handled=true;ShortcutsPopup.IsOpen=false;ShortcutsButton.Focus();return;}
+        if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.K && Header.IsVisible)
+        {e.Handled=true;FocusSearch();return;}
+        if(Keyboard.Modifiers==ModifierKeys.None && e.Key==Key.F1 && Header.IsVisible)
+        {e.Handled=true;if(!e.IsRepeat)ToggleShortcuts();return;}
+        if(ShortcutsPopup.IsOpen)return;
+        if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.F && CanFindInCurrentFeed)
+        {e.Handled=true;OpenFeedFind();return;}
+        if(e.Key==Key.Escape && FeedFindBar.Visibility==Visibility.Visible &&
+            (FeedFindBar.IsKeyboardFocusWithin || VideoList.IsKeyboardFocusWithin))
+        {e.Handled=true;CloseFeedFind(true);return;}
+        if(PlayerPanel.IsVisible && TryTimestampShortcut(e))return;
         if(AccountWorkBlocked || _channelReloadBusy || ShouldPreserveControlKey(e) || PlayerPanel.Visibility!=Visibility.Visible)return;
-        switch(e.Key){case Key.Space:e.Handled=true;await TogglePlaybackPauseAsync();break;case Key.Left:e.Handled=true;await SeekRelativeAsync(-5);break;case Key.Right:e.Handled=true;await SeekRelativeAsync(5);break;case Key.F:e.Handled=true;ToggleFullscreen();break;case Key.Escape:if(_fullscreen){e.Handled=true;ToggleFullscreen();}break;}
+        if(await HandlePlaybackKeyAsync(e))return;
+        switch(e.Key)
+        {
+            case Key.F: e.Handled=true;if(!e.IsRepeat)ToggleFullscreen();break;
+            case Key.T: e.Handled=true;if(!e.IsRepeat)Theater_Click(TheaterButton,e);break;
+            case Key.Escape: if(_fullscreen){e.Handled=true;ToggleFullscreen();}break;
+        }
+    }
+    private void Mute_Click(object sender,RoutedEventArgs e) => ToggleMute();
+    private void ToggleMute()
+    {
+        if(AccountWorkBlocked || !VolumeSlider.IsEnabled)return;
+        VolumeSlider.Value=VolumeSlider.Value>0?0:_settings.LastAudibleVolume;
+    }
+    private async Task<bool> HandlePlaybackKeyAsync(KeyEventArgs e)
+    {
+        switch(e.Key)
+        {
+            case Key.Space or Key.K:
+                e.Handled=true;if(!e.IsRepeat)await TogglePlaybackPauseAsync();break;
+            case Key.M: e.Handled=true;if(!e.IsRepeat)ToggleMute();break;
+            case Key.Left or Key.Right or Key.J or Key.L:
+                e.Handled=true;
+                await SeekRelativeAsync(e.Key switch {Key.Left=>-5,Key.Right=>5,Key.J=>-10,_=>10});break;
+            case Key.Up or Key.Down:
+                e.Handled=true;VolumeSlider.Value=Math.Clamp(VolumeSlider.Value+(e.Key==Key.Up?5:-5),0,100);break;
+            default: return false;
+        }
+        return true;
     }
     private void UpdateSessionLabel()
     {
         AccountLabel.Text=GetAccountLabelText();
+        // Preserve the selected channel and loaded list when switching back.
+        // Do not expose the previous account through a disabled combobox or tooltip.
+        if(ChannelSwitcher is not null)
+        {
+            if(_settings.Incognito)
+            {
+                ChannelCombo.IsDropDownOpen=false;
+                if(ChannelCombo.ToolTip is ToolTip tip)tip.IsOpen=false;
+            }
+            ChannelSwitcher.Visibility=_settings.Incognito?Visibility.Collapsed:Visibility.Visible;
+        }
         SetSessionUiText(()=>_session.HasSessionRecoveryFailure?UiText.T("계정 변경 복구가 필요합니다. Firefox 연결 또는 쿠키 가져오기로 새로 연결하세요.","The account change requires recovery. Reconnect through Firefox or cookie import.","アカウント変更の復旧が必要です。Firefox 接続または Cookie のインポートで再接続してください。"):
             _session.IsConnected?UiText.F("연결 방식: {0} · 인증이 만료되면 다시 연결하세요.","Connection: {0} · Reconnect when authentication expires.","接続方式: {0}・認証の期限が切れたら再接続してください。",_settings.AuthMode=="쿠키 파일"?UiText.T("쿠키 파일","Cookie file","Cookie ファイル"):_settings.AuthMode):UiText.T("아직 연결된 세션이 없습니다.","No session is connected yet.","まだ接続されたセッションがありません。"));
         ChannelCombo.IsEnabled=ReloadChannelsButton.IsEnabled=!AccountWorkBlocked && !_channelReloadBusy && _session.IsConnected && !_settings.Incognito;
@@ -1189,6 +1373,8 @@ public partial class MainWindow : Window
         if(_closing)throw new OperationCanceledException();
         if(!await StopPlaybackAsync())throw new IOException(UiText.T("재생 종료를 완료하지 못해 계정 전환을 중단했습니다. 저장소 또는 팝아웃 상태를 확인해 주세요.","Account switching was stopped because playback could not be fully stopped. Check storage or popout state.","再生の終了を完了できなかったため、アカウントの切り替えを中止しました。保存先またはポップアウトの状態を確認してください。"));
         _feedCts?.Cancel();_feed.Stop();_feedGeneration++;_hasFeed=false;_hasMore=false;ClearDisplayedItems();
+        _source="home";
+        HistoryActions.Visibility=PlayListButton.Visibility=Visibility.Collapsed;
         _feedNavigationMetadata=null;ResetBrowseMetadata("");
         try
         {
@@ -1211,6 +1397,8 @@ public partial class MainWindow : Window
         // A pending account switch can finish draining after Closing cancelled
         // this token. Never renew it and resume account work during shutdown.
         if(_closing)throw new OperationCanceledException();
+        // The next account must not inherit a search or recover it with Ctrl+Z.
+        ForgetQuery(SearchBox);
         return _settings.AccountKey=="guest" || DifferentAccountCheck.IsChecked==true?Guid.NewGuid().ToString("N"):_settings.AccountKey;
     }
     private void SetAccountBusy(bool busy)
@@ -1382,8 +1570,10 @@ public partial class MainWindow : Window
         if(AccountWorkBlocked)return;
         if(_settings.Incognito){SetStatus(()=>UiText.T("시크릿 모드에서는 시청 기록을 조회하거나 저장하지 않습니다.","Watch history is not read or saved in incognito mode.","シークレットモードでは再生履歴の取得や保存を行いません。"));return;}
         if(_closing)return;var view=++_viewGeneration;if(!await PrepareMainNavigationAsync() || _closing || view!=_viewGeneration)return;DetachPlaybackQueue();_feedCts?.Cancel();_feed.Stop();_feedGeneration++;_hasFeed=false;_hasMore=false;_loading=false;
+        _source="localhistory";_feedExhausted=true;PlayListButton.Visibility=Visibility.Collapsed;
         ClearDisplayedItems();SetPageUiText(()=>UiText.T("시청 기록 · 이 앱","Watch history · This app","再生履歴・このアプリ"));HistoryActions.Visibility=Visibility.Visible;MoreButton.Visibility=Visibility.Collapsed;WelcomePanel.Visibility=Visibility.Collapsed;ShowPanel("browse");
         _feedNavigationMetadata=null;ResetBrowseMetadata("localhistory");
+        if(_current is not null)UpdateUpNext();
         var account=_settings.AccountKey;var historyGeneration=_feedGeneration;SetFeedUiText(()=>UiText.T("로컬 시청 기록을 불러오는 중…","Loading local watch history…","ローカルの再生履歴を読み込み中…"));
         try
         {
@@ -1392,7 +1582,9 @@ public partial class MainWindow : Window
             foreach(var entry in history)
             {
                 Func<string> detail=()=>UiText.F("{0} 지점 · {1}","At {0} · {1}","{0} の位置・{1}",VideoItem.FormatTime(entry.Position),SyncLabel(entry.SyncStatus));
-                AppendItem(entry.Video with{LocalDetail=detail(),LocalDetailFactory=detail});
+                var progress=double.IsFinite(entry.Position) && double.IsFinite(entry.Duration) && entry.Duration>0
+                    ?Math.Clamp(entry.Position/entry.Duration,0,1):0;
+                AppendItem(entry.Video with{LocalDetail=detail(),LocalDetailFactory=detail,LocalProgress=progress});
             }
             SetFeedUiText(()=>skipped>0?UiText.F("읽을 수 없는 기록 {0:N0}개를 건너뛰었습니다. 원본 기록은 보존했습니다.","Skipped {0:N0} unreadable history entries. The original records were preserved.","読み取れない履歴 {0:N0} 件をスキップしました。元の履歴は保持しました。",skipped):history.Count==0?UiText.T("이 앱에서 시청한 영상이 아직 없습니다.","No videos have been watched in this app yet.","このアプリで視聴した動画はまだありません。"):UiText.T("영상을 누르면 저장된 지점부터 이어봅니다.","Click a video to resume from its saved position.","動画を押すと保存された位置から再開します。"));
             if(BrowsePanel.Visibility==Visibility.Visible)SetStatus(()=>UiText.T("YouTube 계정의 기록과 이 앱의 이어보기 위치는 따로 관리합니다.","Your YouTube account history and this app's resume positions are managed separately.","YouTube アカウントの履歴と、このアプリの再開位置は個別に管理します。"));

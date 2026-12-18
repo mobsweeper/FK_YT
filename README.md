@@ -1,4 +1,4 @@
-# FK_YT 1.3.1
+# FK_YT 1.4.0
 
 **[한국어 안내](readme_KR.md)** · [English](README.md)
 
@@ -6,22 +6,18 @@ A personal YouTube viewer for Windows. Lists and a player, without keeping the Y
 
 **Watch, queue, and keep going.** Playback controls, quality, subtitles, and the next videos share one window. Pop the player out when you need more room.
 
-![FK_YT playing a video, with playback controls and the next-video queue](assets/screenshots/playback-en.png)
+The **portable ZIP** is recommended for Windows x64. Extract the entire ZIP to a new writable folder, then open `FK_YT.exe` inside the extracted `FK_YT` folder.
+
+[Portable ZIP](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.0/FK_YT-1.4.0-portable.zip) · [Windows x64 installer](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.0/FK_YT-1.4.0-Setup-x64.exe) · [SHA256SUMS.txt](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.0/SHA256SUMS.txt) · [GitHub release and patch notes](https://github.com/mobsweeper/FK_YT/releases/tag/v1.4.0)
+
+![FK_YT in audio mode with cover art, playback controls, and the next-video queue](assets/screenshots/playback-en.png)
 
 | Home | Incognito mode | Settings and sign-in |
 | :---: | :---: | :---: |
-| [![FK_YT home screen while recommendations load](assets/screenshots/home-en.png)](assets/screenshots/home-en.png) | [![FK_YT incognito start screen](assets/screenshots/incognito-en.png)](assets/screenshots/incognito-en.png) | [![FK_YT settings and sign-in screen](assets/screenshots/settings-en.png)](assets/screenshots/settings-en.png) |
-| Home screen while recommendations load. | Browse without using sign-in cookies or saving watch history and resume positions. | Connect a session and choose how watch history and members-only videos are handled. |
+| [![FK_YT home screen](assets/screenshots/home-en.png)](assets/screenshots/home-en.png) | [![FK_YT incognito start screen](assets/screenshots/incognito-en.png)](assets/screenshots/incognito-en.png) | [![FK_YT settings and sign-in screen](assets/screenshots/settings-en.png)](assets/screenshots/settings-en.png) |
+| Browse videos and lists on Home. | Browse without using sign-in cookies or saving watch history and resume positions. | Connect a session and choose how watch history and members-only videos are handled. |
 
-*Account details and selected thumbnails are blurred. Videos and artwork shown belong to their respective rights holders.*
-
-For 1.3.1 installation and source access, see the [release guide](docs/RELEASE-1.3.1.md). For the playback fix and tray update, see the [1.3.1 patch notes](#14-131-patch-notes).
-
-<!-- PUBLICATION-STATUS-BEGIN -->
-> **[FK_YT v1.3.1 on GitHub Releases](https://github.com/mobsweeper/FK_YT/releases/tag/v1.3.1)**
->
-> [Portable ZIP](https://github.com/mobsweeper/FK_YT/releases/download/v1.3.1/FK_YT-1.3.1-portable.zip) · [Windows x64 installer](https://github.com/mobsweeper/FK_YT/releases/download/v1.3.1/FK_YT-1.3.1-Setup-x64.exe) · [SHA256SUMS.txt](https://github.com/mobsweeper/FK_YT/releases/download/v1.3.1/SHA256SUMS.txt)
-<!-- PUBLICATION-STATUS-END -->
+*Screenshots show the 1.4.0 interface with illustrative sample data.*
 
 ## 1. Language
 
@@ -35,7 +31,7 @@ FK_YT does not keep a YouTube webpage running inside the app. It uses C# WPF for
 
 Browse Home, subscriptions, search, Shorts, channels, and playlists, then watch videos and read comments in the same window. Quality and subtitle selection, autoplay, a pop-out player, theater mode, and downloads are included. Availability depends on the account and what YouTube serves for each video.
 
-The current source limits several kinds of work:
+The app uses the following cache and request settings.
 
 | Item | Current setting |
 | --- | --- |
@@ -94,6 +90,7 @@ That is the author's experience on one PC, not a finding that every Firefox inst
 | YouTube watch history | Sending is off by default. To enable it for normal playback, use **Settings → History → Send watch history to my YouTube account** |
 | Likes, dislikes, recommendation feedback | Requests sent to YouTube when you choose the corresponding action |
 | Return YouTube Dislike | Count queries send the video ID to the RYD API. This request path does not attach the app's YouTube sign-in cookies |
+| Manual app version check | Settings contacts the official GitHub service on request, without YouTube cookies |
 | Manual tool checks/downloads | Only when requested in Settings; official HTTPS services, without YouTube cookies |
 | Build downloads | Source-build scripts contact dependency hosts and NuGet package providers |
 
@@ -101,9 +98,11 @@ Services you contact, including YouTube and RYD, can see ordinary connection inf
 
 Incognito mode does not use sign-in cookies or save app watch history/resume positions. It also disables account history and rating writes. **It does not hide your IP address or erase files you deliberately download.**
 
-There are security limits. Tools may need temporary plaintext cookie files, and Firefox session extraction can create a temporary copy of the original cookie database. Encrypting stored cookies does not protect against every malicious program running as you or an already compromised PC. **Use a dedicated Firefox profile for YouTube.** Do not share or upload `data/`, cookie exports, or personal-backup ZIPs.
+There are security limits. Tools may need temporary plaintext cookie files, and Firefox session extraction can create a temporary copy of the original cookie database. Encrypting stored cookies does not protect against every malicious program running as you or an already compromised PC. **Use a dedicated Firefox profile for YouTube.** Do not share or upload `data/`, cookie exports, or copies of your personal data.
 
 ## 5. Requirements and versions
+
+The portable and installer packages are self-contained Windows x64 builds.
 
 - Installer acceptance floor: **Windows 10 22H2, build 19045 or later, x64 (AMD64)**. Windows 11 x64 is also a target. x86 and ARM64 are not accepted. This does not mean every Windows 10 version is supported.
 - The maintainer confirmed installation, installed-app launch/playback, installer updates and removal for **version 1.1** on Windows 10 and Windows 11 on 2026-10-17. The Windows 10 development PC ran **Windows 10 Pro 22H2 x64, build 19045.6456**. See the [1.1 verification record](docs/RELEASE-1.1.md#verification-scope).
@@ -111,7 +110,7 @@ There are security limits. Tools may need temporary plaintext cookie files, and 
 - Users **do not need to install .NET, Python, Deno, mpv, FFmpeg, or an SDK separately**. The required runtimes and tools are included in the app folder. Setup uses Windows' built-in 64-bit PowerShell.
 - Account connection uses Firefox or a Netscape-format cookie file you supply. Search and some playback also work without signing in.
 
-**The 1.3.1 portable and installed versions use the same app DLL and the same application source.** The installer adds `FK_YT.install-mode` to select each Windows user's data directory. The table lists the tools shipped with 1.3.1. Manually selected tool updates can differ from this table.
+**The 1.4.0 portable and installed versions use the same app DLL and the same application source.** The installer adds `FK_YT.install-mode` to select each Windows user's data directory. The table lists the tools shipped with 1.4.0. Manually selected tool updates can differ from this table.
 
 | Bundled component | Version / build | Purpose |
 | --- | --- | --- |
@@ -130,11 +129,9 @@ Build-only tools are **.NET SDK 10.0.402**, **7zr 26.04** for extraction, and **
 
 ## 6. Installation and launch
 
-### For users: which file should I get?
+### Portable and installer
 
-**We recommend `FK_YT-1.3.1-portable.zip` for a straightforward setup.** Extract the whole archive into a new writable folder and run `FK_YT.exe` inside `FK_YT` with your normal Windows permissions. **Both packages provide the same viewing/playback features, app DLL, and bundled runtime tools.** The installer adds machine-wide program installation, shared shortcuts, Windows removal registration, and the marker that selects per-user data. Check the release checksum for either download.
-
-Public release downloads are available without a GitHub sign-in. Choose the portable ZIP or Setup EXE to run the app. The source ZIP is for developers. [FK_YT 1.3.1 on GitHub Releases](https://github.com/mobsweeper/FK_YT/releases/tag/v1.3.1)
+For the portable edition, [download the ZIP](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.0/FK_YT-1.4.0-portable.zip), extract it to a new writable folder, and open `FK_YT.exe` inside `FK_YT`. For a machine-wide installation, [download Setup](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.0/FK_YT-1.4.0-Setup-x64.exe), approve the administrator prompt, and open **FK_YT (System)** from Start when Setup closes. Both packages use the same app and playback tools.
 
 Setup checks each fixed payload file once with SHA-256 in protected staging, reuses directory-permission checks within each phase, and checks file paths, types and lengths during installation.
 
@@ -158,42 +155,17 @@ The directory page accepts an empty app folder directly inside native 64-bit Pro
 - **Moving from portable or an earlier per-user install:** Nothing is imported automatically. Close both apps, keep the original data, and copy it as the same Windows user into an **empty** `%LOCALAPPDATA%\FK_YT\data` after installation. Do not merge SQLite databases or overwrite a data folder already in use. Existing per-user apps, shortcuts, and data are left separate.
 - Sign-in data is tied to the Windows user. Moving to a different PC or Windows account may require reconnecting the session.
 
-### What happens when I uninstall?
+### Uninstall the installed edition
 
 Fully exit FK_YT, then use Windows **Settings → Apps → FK_YT → Uninstall**, **Uninstall FK_YT (System)** in Start Menu, or installed `Uninstall.exe`, and approve the administrator request. The machine uninstaller is designed to remove unchanged owned program files, shared shortcuts, and machine registration. **It preserves every user's settings, sign-in information, watch history, resume positions, and downloads.** Added, modified, or locked program-folder files may remain. The maintainer confirmed removal for version 1.1 on Windows 10 and Windows 11 on 2026-10-17.
 
 To delete your own installed-app data separately, fully exit FK_YT and remove your `%LOCALAPPDATA%\FK_YT\data` only after keeping anything you need. This also removes that profile's saved sign-in and history. Downloads saved elsewhere and data in earlier portable/per-user folders are separate. If modified or added files remain in Program Files after removal, preserve them and use an empty supported folder for reinstalling.
 
-### File verification and download commands
+### Verify downloads and build from source
 
-The installer is supplied without a publisher code signature. Run `Get-FileHash -Algorithm SHA256 -LiteralPath '.\FK_YT-1.3.1-Setup-x64.exe'` in PowerShell and compare the result with the listed checksum for that file. [SHA256SUMS.txt](https://github.com/mobsweeper/FK_YT/releases/download/v1.3.1/SHA256SUMS.txt) · [Download list](docs/RELEASE-1.3.1.md#release-files)
+In PowerShell, run `Get-FileHash -Algorithm SHA256 -LiteralPath '.\FK_YT-1.4.0-portable.zip'` and compare the result with the matching SHA-256 entry. For Setup, substitute `FK_YT-1.4.0-Setup-x64.exe`. The installer is supplied without a publisher code signature. [SHA256SUMS.txt](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.0/SHA256SUMS.txt) · [Release files](docs/RELEASE-1.4.0.md#release-files)
 
-These GitHub CLI commands request the `v1.3.1` assets listed on the release page.
-
-```powershell
-gh release view v1.3.1 --repo mobsweeper/FK_YT
-gh release download v1.3.1 --repo mobsweeper/FK_YT --pattern 'FK_YT-1.3.1-portable.zip' --dir .\FK_YT-download
-# For the installer, use this instead of the portable download:
-gh release download v1.3.1 --repo mobsweeper/FK_YT --pattern 'FK_YT-1.3.1-Setup-x64.exe' --dir .\FK_YT-download
-```
-
-### For developers: repository builds and the final release differ
-
-**`FK_YT-1.3.1-source.zip` contains the common product source for both portable and installed apps.** The installer has its own `FK_YT-1.3.1-installer-source.zip`. [Source and build](docs/RELEASE-1.3.1.md#source-and-build)
-
-Compiling the repository requires Git, **PowerShell 7**, and internet access. Cloning this public repository with Git does not require a GitHub sign-in. Ordinary users do not need to build anything.
-
-```powershell
-git clone https://github.com/mobsweeper/FK_YT.git
-Set-Location FK_YT
-git checkout v1.3.1
-pwsh -NoProfile -File .\scripts\Bootstrap.ps1 -Component Dotnet
-pwsh -NoProfile -File .\scripts\Build.ps1
-```
-
-This prepares a project-local SDK and builds the app; it does not prepare all external playback tools. Full `Bootstrap.ps1` and `Bootstrap-Ffmpeg.ps1` prepare **historical supplier mpv/FFmpeg builds**, so they must not be used to restore the final licensed runtime. `Publish.ps1` packages a prepared development runtime into a new self-contained directory beneath `dist/`; it does not create the final licensed package, an NSIS installer, or a GitHub release. Preserve locked hashes and investigate failures instead of disabling verification.
-
-Tool setup: [PowerShell](https://learn.microsoft.com/en-us/powershell/scripting/install/install-powershell-on-windows) · [Git](https://git-scm.com/install/windows) · [GitHub CLI](https://github.com/cli/cli#installation)
+The matching app and worker source is in `FK_YT-1.4.0-source.zip`. The NSIS installer implementation and build inputs are in `FK_YT-1.4.0-installer-source.zip`. [Build guide](docs/BUILD-1.4.0.md) · [Source and distribution guide](docs/RELEASE-1.4.0.md#source-and-build)
 
 ## 7. Basic usage
 
@@ -206,7 +178,7 @@ Prefer a **separate profile signed in only to YouTube** over your everyday brows
 3. After creating it, check that your everyday profile is still the default. Use **Set as default profile** on the old profile if necessary.
 4. Under the new profile, choose **Launch profile in new browser**.
 5. Sign in to YouTube in that window. Avoid adding unrelated site logins or importing your everyday profile's data into it. Mozilla account synchronization is not required.
-6. In FK_YT, open **Settings → Account**, select the profile, and connect or refresh the Firefox session.
+6. In FK_YT, open **Settings · Sign in → Account**, select the profile, and connect or refresh the Firefox session.
 7. If the profile is missing from the list, use **Choose profile folder**. Select the profile's **Root Directory** from `about:profiles`, not the Local Directory used for cache.
 
 See [Mozilla's profile-management guide](https://support.mozilla.org/en-US/kb/profile-manager-create-remove-switch-firefox-profiles) for details. If the session expires, sign in again in that dedicated profile and refresh the connection in FK_YT.
@@ -214,25 +186,33 @@ See [Mozilla's profile-management guide](https://support.mozilla.org/en-US/kb/pr
 ### Browse and play
 
 - Enter a search term or a YouTube video, channel, or playlist URL. Signing in enables account features such as personalized Home and subscriptions.
+- Choose **Grid view** or **List view** in the browse screen. FK_YT remembers the layout locally.
+- In the browse view, press **Ctrl+F** or click the find icon to search the titles and channel names already loaded in that view. The app highlights and scrolls to a matching card. In the find box, **Enter** moves to the next match and **Shift+Enter** moves to the previous one. **Esc** closes the box.
+- When the search bar is visible in the main window, **Ctrl+K** focuses it and **F1** opens the shortcut list. In the main player and popout, **K** toggles play/pause, **M** toggles mute, and **↑/↓** adjust volume by five points. Use **J/L** to seek back/forward 10 seconds where seeking is available. In the main player, **F** toggles fullscreen and **T** toggles theater mode.
 - Use **YouTube channel** in the sidebar to switch between channels belonging to the same Google account. Interface language is separate from YouTube's region setting.
 - Open a video or playlist to play it. Click a channel's name or avatar to browse its videos. Channel sorting and Home categories only show choices returned by the server.
 - The default quality is **Best quality (auto)**. A numeric choice sets a resolution ceiling. If a video lacks that resolution, playback selects an available quality at or below the ceiling.
 - Open **Subtitles ▾** to turn subtitles off or select creator-provided, automatically generated, or translated captions. Available languages depend on the video; English, Korean, and Japanese are prioritized in the list.
-- Click **Comments** to fetch them. Choose top or newest order.
-- Right-click a video card and choose **Play next** or **Add to queue** to build your own queue. Enable next-video autoplay to keep playing through it.
+- Click the title above the video to open the description. Click **Comments** to fetch comments in top or newest order.
+- Right-click a video card and choose **Play next** or **Add to queue** to build your own queue. Enable next-video autoplay to keep playing through it. In the queue, focus a manually added item and use **Alt+↑/↓** to move it. Use **Undo remove** when it appears to restore the last item you removed. The manual queue lasts for the current session and clears when you exit or switch accounts, channels, or incognito mode.
+- Audio mode displays the current item's artwork when available. Use **Replay** when it appears after playback ends.
 - **Pop out** lets playback continue in its own window while you browse in the main window. Use **Return** to bring it back. Theater mode can keep comments/recommendations open. You can collapse and restore normal/theater controls. Fullscreen and pop-out controls hide when idle.
 - The main window's **X** hides FK_YT in the Windows notification area. Use the tray icon to restore the window, play or pause, skip to the next video, or **Exit** the app before updating, backing up, or removing it.
-- **Share**, or right-click a video card, to copy its video link. Use **Download** only for content you are permitted to save.
+- During non-live playback, including audio-only playback, use the timestamp button or **Ctrl+Shift+C** to copy a clean video URL with the current position in whole seconds. To play a regular video from that time, paste the link into FK_YT’s search box and open it. **Share** copies the plain video URL. You can also copy the video link by right-clicking a video card. Use **Download** only for content you are permitted to save.
 - Local resume positions and YouTube account history are separate. A successful history request does not guarantee exact cross-device position sync, and YouTube may mark a video as completed.
 
-### Live playback and tool updates
+### App and tool updates
+
+- In **Settings · Sign in → Tools**, choose **Check for updates** to look up the latest stable FK_YT version on GitHub, or use **Open releases** to open the official releases page. **Cancel check** appears during a check. Updating FK_YT itself is a manual step outside the app.
+- In the same settings page, check yt-dlp and Deno independently. The optional tool controls can prepare an update, roll back, or restore the bundled tools. Choose **Cancel** during a tool operation or **Discard pending changes** before restarting. Prepared changes apply on the next launch. Older completed versions are retained. [Tool update limits](docs/FEATURES-1.1.md#manual-experimental-tool-updates)
+
+### Live playback
 
 - Live seeking uses only confirmed local mpv cache ranges, including gaps. **LIVE** reloads the broadcast edge and preserves an intentional pause. It cannot seek through the server's complete DVR window.
 - Live disconnections can reconnect up to three times after 2/5/10 seconds. Authentication, access, and rate-limit errors stop retries. Automatic next-video playback waits for confirmation that the broadcast ended. Manual pause, stop, media/account changes, and incognito changes cancel recovery.
 - Guest/default-slot live playback uses the existing mpv path. Other Google sign-in slots need a validated single muxed HTTPS HLS stream; unsupported selected-account transports fail explicitly without substituting another account.
-- In Settings, tool checks, staging, rollback, and bundled-tool restore are manual and experimental. They apply on the **next app start**. Keep bundled tools if playback works normally. Older completed versions are retained with no automatic cleanup or total storage cap. See [tool update limits](docs/FEATURES-1.1.md#manual-experimental-tool-updates).
 
-[English 1.1 supplementary guide](docs/guides/User-guide-1.1.txt) · [한국어 보충 안내](docs/guides/사용설명서-1.1.txt) · [日本語補足ガイド](docs/guides/ご利用ガイド-1.1.txt)
+[English user guide](docs/guides/User%20Guide%20%28English%29.txt) · [한국어 사용설명서](docs/guides/사용설명서.txt) · [日本語ガイド](docs/guides/使用説明書%20%28日本語%29.txt)
 
 ## 8. Project layout
 
@@ -240,9 +220,10 @@ See [Mozilla's profile-management guide](https://support.mozilla.org/en-US/kb/pr
 README.md              Bilingual repository landing README
 readme_KR.md            Korean guide
 readme_EN.md            English guide
-assets/screenshots/    README screenshots with account details blurred
-docs/RELEASE-1.3.1.md     Release files, hashes, installation, and source access
-docs/RELEASE-1.1.2.md   Previous release record
+assets/screenshots/    App screenshots using sample data
+docs/RELEASE-1.4.0.md     Release files, hashes, installation, and source access
+docs/BUILD-1.4.0.md     Current app build instructions
+docs/RELEASE-1.3.1.md   Previous release record
 docs/BUILD-1.1.2.md     Previous build and release assembly instructions
 src/                    C# WPF app, player, account and storage services
 worker/                 Product Python workers
@@ -251,9 +232,11 @@ dependencies.lock.json  Development tools and historical supplier runtime pins
 LICENSE / license.md    MIT license and distribution guidance
 ```
 
-`tools/`, `runtime/`, `dist/`, and `data/` are local build/runtime folders. The installer source is available in `FK_YT-1.3.1-installer-source.zip`. User data and personal backups are excluded from release files.
+`tools/`, `runtime/`, `dist/`, and `data/` are local build/runtime folders. The installer source is available in `FK_YT-1.4.0-installer-source.zip`. User data and personal backups are excluded from release files.
 
 ## 9. Limitations
+
+The 1.4.0 verification did not include online YouTube playback or signed-in account features.
 
 - **Authentication:** Expired cookies or additional authentication requirements may require reconnecting. The app does not bypass age, membership, or region restrictions. Handling an ordinary content warning does not substitute for signing in or verifying age.
 - **YouTube changes:** Some features depend on unofficial extraction paths. Site changes can break feeds, playback, comments, and history reporting.
@@ -297,9 +280,9 @@ See [yt-dlp's licensing explanation](https://github.com/yt-dlp/yt-dlp#licensing)
 
 The final mpv binary was built by FK_YT from the upstream commit with a build-identifying version-metadata change. FFmpeg is the MSYS2 UCRT64 build and its dependency cohort. These are not the historical shinchiro/Gyan binaries acquired by Bootstrap. Original and modification notices and build instructions are retained.
 
-The 1.3.1 app source ZIP contains the corresponding-source collection for the bundled yt-dlp 2026.11.23. The bundled mpv and FFmpeg use the two FK_YT-prepared media collections from v1.1.2. Download both **independent ZIPs** and extract part1, then part2, into the **same folder**. [1.3.1 app source](https://github.com/mobsweeper/FK_YT/releases/download/v1.3.1/FK_YT-1.3.1-source.zip) · [Media part 1](https://github.com/mobsweeper/FK_YT/releases/download/v1.1.2/FK_YT_mpv-FFmpeg-part1.zip) · [Media part 2](https://github.com/mobsweeper/FK_YT/releases/download/v1.1.2/FK_YT_mpv-FFmpeg-part2.zip)
+The 1.4.0 app source ZIP contains the corresponding-source collection for the bundled yt-dlp 2026.11.23. The bundled mpv and FFmpeg use the two FK_YT-prepared media collections from v1.1.2. Download both **independent ZIPs** and extract part1, then part2, into the **same folder**. [1.4.0 app source](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.0/FK_YT-1.4.0-source.zip) · [Media part 1](https://github.com/mobsweeper/FK_YT/releases/download/v1.1.2/FK_YT_mpv-FFmpeg-part1.zip) · [Media part 2](https://github.com/mobsweeper/FK_YT/releases/download/v1.1.2/FK_YT_mpv-FFmpeg-part2.zip)
 
-The 1.3.1 distribution guide lists the app and installer source, checksums, and source for the bundled tools. Source downloads are available without an additional fee. Keep matching source accessible alongside the binaries when redistributing. The v1.1.2 source map records the two retained media ZIPs and their checksums. [1.3.1 distribution guide](docs/RELEASE-1.3.1.md#corresponding-source) · [v1.1.2 source map](docs/SOURCE-ACCESS-1.1.2.txt) · [Supplemental notices](https://github.com/mobsweeper/FK_YT/releases/download/v1.3.1/LICENSES-SUPPLEMENT.txt)
+The 1.4.0 distribution guide lists the app and installer source, checksums, and source for the bundled tools. Source downloads are available without an additional fee. Keep matching source accessible alongside the binaries when redistributing. The v1.1.2 source map records the two retained media ZIPs and their checksums. [1.4.0 distribution guide](docs/RELEASE-1.4.0.md#corresponding-source) · [v1.1.2 source map](docs/SOURCE-ACCESS-1.1.2.txt) · [Supplemental notices](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.0/LICENSES-SUPPLEMENT.txt)
 
 For the earlier media-source publication, distributor metadata and broken links were repaired, and six legal-notice files were added with their provenance recorded. Four macOS-only crate archives unused by the native Windows build were excluded; upstream cross-platform locks remain intact. Unrecoverable historical URL fields are marked unknown. See the [original licensing record](docs/LICENSING-1.1.md).
 
@@ -317,18 +300,3 @@ For the earlier media-source publication, distributor metadata and broken links 
 Based on **22 completed parallel review rounds × 15 review assignments**, completed through October 19 and checked on October 20, 2026. Nine additional rounds (135 assignments) were added to the previous estimate of 195. Repeat assignments to the same agents count; retries of failed review requests, the main agent's own checks, separate external reviews, and individual follow-up questions do not. That's not 330 different AI models, and definitely not a claim of 330 bugs fixed.
 
 *This counts static code reviews only. Dynamic checks, including actual app execution and playback, could not be tallied.*
-
-## 13. 1.3 patch notes
-
-- Playback verifies the selected YouTube account and can recover using a compatible HLS stream for that account.
-- Improved original-audio selection for playback and next-video preparation.
-- Added a custom queue and Windows tray controls for play/pause, next video, restore, and exit.
-- Browse in the main window while the pop-out player keeps playing.
-- Improved autoplay and queue handling when a video ends just after loading.
-- The sidebar adapts to the window width with a compact channel menu. Connecting an account keeps its full channel list, and the account-status tooltip works while its button is disabled.
-- Updated bundled yt-dlp to **2026.10.26**. The standalone executable embeds Python **3.14.10**.
-
-## 14. 1.3.1 patch notes
-
-- Fixed playback for some signed-in videos where the extractor returned only storyboard thumbnails. The release bundles **yt-dlp 2026.11.23** and **Deno 2.9.8**.
-- Launching FK_YT from the same folder while it is in the system tray brings its existing window to the front.

@@ -3,6 +3,7 @@ namespace FkYouTube.Services;
 public enum ToolchainTool { YtDlp, Deno }
 
 public sealed record ToolchainUpdateProgress(string Message, long BytesReceived = 0, long? TotalBytes = null);
+internal sealed record AppUpdateInfo(string InstalledVersion, string StableVersion, int Comparison);
 
 public sealed class ToolchainUpdateInfo
 {
@@ -12,21 +13,27 @@ public sealed class ToolchainUpdateInfo
     public bool IsUpdateAvailable { get; }
     public string? EjsVersion { get; }
     public string ReleaseUrl { get; }
-    internal string Id { get; } = Guid.NewGuid().ToString("N");
+    public string? PendingVersion { get; }
     internal IReadOnlyList<ToolchainAsset> Assets { get; }
     internal string? RequiresPython { get; }
     internal string? RequiresDeno { get; }
     internal ToolchainUpdateInfo(ToolchainTool tool, string version, string installedVersion, string releaseUrl,
-        IReadOnlyList<ToolchainAsset> assets, string? ejsVersion = null, string? requiresPython = null, string? requiresDeno = null)
+        IReadOnlyList<ToolchainAsset> assets, string? ejsVersion = null, string? requiresPython = null, string? requiresDeno = null,
+        string? pendingVersion = null)
     {
         Tool = tool; Version = version; InstalledVersion = installedVersion; ReleaseUrl = releaseUrl;
         Assets = assets; EjsVersion = ejsVersion; RequiresPython = requiresPython; RequiresDeno = requiresDeno;
-        IsUpdateAvailable = ToolchainValidation.CompareVersions(version, installedVersion) > 0;
+        PendingVersion = pendingVersion;
+        IsUpdateAvailable = ToolchainValidation.CompareVersions(version, installedVersion) > 0 &&
+            (pendingVersion is null || ToolchainValidation.CompareVersions(version, pendingVersion) > 0);
     }
 }
 
 public sealed record ToolchainStatus(string YtDlpVersion, string DenoVersion, string? PendingDescription,
-    bool CanRollback, string? StartupMessage);
+    bool CanRollback, string? StartupMessage)
+{
+    public bool HasPending { get; init; }
+}
 
 internal sealed record ToolchainAsset(string Name, string Url, string Sha256, long Size, string Kind);
 internal sealed record RuntimeToolchainSnapshot(string YtDlpPath, string DenoPath, string? PackagesPath,

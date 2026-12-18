@@ -19,6 +19,7 @@ public partial class MainWindow
     private Slider? _popoutSeek;
     private TextBlock? _popoutTime;
     private Button? _popoutPause;
+    private Button? _popoutTimeLink;
     private Button? _popoutLiveEdge;
     private Button? _popoutPrevious,_popoutNext;
     private PlaybackControlsAutoHide? _popoutControlsAutoHide;
@@ -73,6 +74,15 @@ public partial class MainWindow
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.Children.Add(surface);
+        var audioStage = new ContentControl
+        {
+            ContentTemplate = (DataTemplate)FindResource("ListeningView"),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Visibility = Visibility.Collapsed, Focusable = false
+        };
+        audioStage.PreviewMouseLeftButtonDown += VideoSurface_Down;
+        layout.Children.Add(audioStage);
 
         var controls = new StackPanel { Margin = new Thickness(10, 8, 10, 8) };
         var tray = new Border { Child = controls, ClipToBounds = true };
@@ -121,9 +131,17 @@ public partial class MainWindow
             { Source = VolumeSlider, Mode = BindingMode.TwoWay });
         toolbar.Children.Add(volume);
         var share = PopoutButton(UiText.T("공유","Share","共有"));
+        share.Style = (Style)FindResource("PopoutCopyStyle");
         share.ToolTip = UiText.T("영상 주소만 복사","Copy video URL only","動画 URL のみコピー");
         share.Click += Share_Click;
         toolbar.Children.Add(share);
+        var timestamp = PopoutButton(UiText.T("시점 링크","Time link","時刻リンク"));
+        timestamp.Style = share.Style;
+        timestamp.Click += Timestamp_Click;
+        timestamp.SetBinding(IsEnabledProperty,new Binding(nameof(Button.IsEnabled)){Source=TimestampButton});
+        timestamp.SetBinding(ToolTipProperty,new Binding(nameof(Button.ToolTip)){Source=TimestampButton});
+        ToolTipService.SetShowOnDisabled(timestamp,true);
+        toolbar.Children.Add(timestamp);
         var subtitles = PopoutButton(UiText.T("자막 ▾","Subtitles ▾","字幕 ▾"));
         subtitles.SetBinding(IsEnabledProperty,new Binding(nameof(SubtitleButton.IsEnabled)){Source=SubtitleButton});
         subtitles.SetBinding(ToolTipProperty,new Binding(nameof(SubtitleButton.ToolTip)){Source=SubtitleButton});
@@ -165,6 +183,7 @@ public partial class MainWindow
         pin.Unchecked += (_, _) => popup.Topmost = false;
         restore.Click += (_, _) => popup.Close();
         popup.PreviewKeyDown += Popout_KeyDown;
+        popup.SourceInitialized += (_, _) => UseDarkCaption(popup);
         popup.Closing += Popout_Closing;
         var mainRestoreState = WindowState == WindowState.Maximized ? WindowState.Maximized : WindowState.Normal;
         EventHandler trackMainState = (_, _) =>
@@ -177,7 +196,11 @@ public partial class MainWindow
             StateChanged -= trackMainState;
             _popoutControlsAutoHide?.Dispose(); _popoutControlsAutoHide = null;
             _refreshPopoutUiText = null;
+            if (_linkReceiptTarget == share || _linkReceiptTarget == timestamp) ClearLinkReceipt();
+            _popoutTimeLink=null;
             _popoutWindow = null; _popoutSurface = null; _popoutSeek = null;
+            _popoutAudioStage = null;
+            RefreshListeningStage();
             _popoutTime = null; _popoutPause = null; _popoutLiveEdge = null; _popoutPrevious=null;_popoutNext=null;_popoutSeekDragging = false;
             ApplyPlayerViewLayout();
             RefreshPopoutUiText();
@@ -193,6 +216,9 @@ public partial class MainWindow
             }
         };
         _popoutWindow = popup; _popoutSurface = surface; _popoutSeek = seek;
+        _popoutTimeLink=timestamp;
+        _popoutAudioStage=audioStage;
+        RefreshListeningStage();
         _popoutTime = time; _popoutPause = pause; _popoutLiveEdge = liveEdge;
         ApplyPlayerViewLayout();
         _refreshPopoutUiText = () =>
@@ -207,12 +233,14 @@ public partial class MainWindow
             AutomationProperties.SetName(liveEdge, liveLabel);
             volumeLabel.Text = UiText.T("음량","Volume","音量");
             share.Content = UiText.T("공유","Share","共有");
+            timestamp.Content = UiText.T("시점 링크","Time link","時刻リンク");
             share.ToolTip = UiText.T("영상 주소만 복사","Copy video URL only","動画 URL のみコピー");
             subtitles.Content = UiText.T("자막 ▾","Subtitles ▾","字幕 ▾");
             pin.Content = UiText.T("항상 위","Always on top","常に手前に表示");
             restore.Content = UiText.T("원래 창으로","Return to main window","元のウィンドウへ");
             cancelAuthentication.Content = UiText.T("다음 재생 취소", "Cancel next video", "次の再生をキャンセル");
             if (_snapshot is { } snapshot) UpdatePopoutSnapshot(snapshot);
+            else ResetPlaybackDisplay();
         };
         RefreshPopoutUiText();
         _popoutControlsAutoHide = new PlaybackControlsAutoHide(popup, layout, tray, wakeZone,
@@ -235,7 +263,8 @@ public partial class MainWindow
             // The existing feed remains available while the native player stays
             // in this window; no reload or second feed worker is needed.
             ShowPanel("browse");
-            UpdatePopoutSnapshot(_snapshot ?? _player.Snapshot);
+            if (_snapshot is { } observed) UpdatePopoutSnapshot(observed);
+            else ResetPlaybackDisplay();
             pause.Focus();
             _popoutControlsAutoHide.Enabled = true;
             SetStatus(()=>UiText.T("별도 창에서 재생 중 · Space: 재생/일시정지, ←/→: 5초 이동, ↑/↓: 음량, Esc: 원래 창으로","Playing in popout · Space: Play/Pause, ←/→: Seek 5 sec, ↑/↓: Volume, Esc: Return to main window","別ウィンドウで再生中 · Space: 再生/一時停止、←/→: 5秒移動、↑/↓: 音量、Esc: 元のウィンドウへ"));
@@ -321,6 +350,30 @@ public partial class MainWindow
         _popoutWindow?.Close();
     }
 
+    private bool _playbackSetupFailed;
+    private void ResetPlaybackDisplay()
+    {
+        if (_current is null) return;
+        static void ResetBar(Slider slider)
+        {
+            slider.IsEnabled = false;
+            slider.Minimum = 0;
+            slider.Maximum = 1;
+            slider.Value = 0;
+            slider.ToolTip = null;
+        }
+        // A failed status lookup produces no new mpv snapshot.
+        var label = !_playbackSetupFailed ? UiText.T("준비 중…", "Loading…", "準備中…") :
+            UiText.T("재생 실패", "Playback failed", "再生失敗");
+        ResetBar(SeekSlider);
+        TimeLabel.Text = label;
+        DecoderLabel.Text = "";
+        TimestampButton.IsEnabled = false;
+        if (_popoutWindow is not null) _popoutWindow.Title = "FK_YT · " + _current.Title;
+        if (_popoutSeek is not null) ResetBar(_popoutSeek);
+        if (_popoutTime is not null) _popoutTime.Text = label;
+    }
+
     private void UpdatePopoutSnapshot(PlaybackSnapshot snapshot)
     {
         if (_popoutWindow is null || _popoutSeek is null) return;
@@ -352,16 +405,10 @@ public partial class MainWindow
 
     private async void Popout_KeyDown(object sender, KeyEventArgs e)
     {
+        if(TryTimestampShortcut(e))return;
         if (ShouldPreserveControlKey(e)) return;
-        switch (e.Key)
-        {
-            case Key.Space: e.Handled = true; await TogglePlaybackPauseAsync(); break;
-            case Key.Left: e.Handled = true; await SeekRelativeAsync(-5); break;
-            case Key.Right: e.Handled = true; await SeekRelativeAsync(5); break;
-            case Key.Up: e.Handled = true; VolumeSlider.Value = Math.Min(100, VolumeSlider.Value + 5); break;
-            case Key.Down: e.Handled = true; VolumeSlider.Value = Math.Max(0, VolumeSlider.Value - 5); break;
-            case Key.Escape: e.Handled = true; _popoutWindow?.Close(); break;
-        }
+        if (e.Key==Key.Escape) { e.Handled=true; _popoutWindow?.Close(); return; }
+        if (!AccountWorkBlocked && !_channelReloadBusy) await HandlePlaybackKeyAsync(e);
     }
 
     private void PopoutSeek_Down(object sender, MouseButtonEventArgs e)
@@ -401,7 +448,6 @@ public partial class MainWindow
         var clamped = ClampPlaybackSeek(_popoutSeek.Value);
         if (clamped is not { } target) return;
         if (IsLivePlayback) { await SeekLiveAsync(target); return; }
-        _pendingSeek = target; _pendingSeekAt = _clock.Elapsed.TotalSeconds;
-        await PlayerCommandAsync("seek", target, "absolute+exact");
+        await SeekVodAsync(target);
     }
 }

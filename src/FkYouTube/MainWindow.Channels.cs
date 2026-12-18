@@ -140,6 +140,7 @@ public partial class MainWindow
             if(_playingListGeneration==_feedGeneration)_playingIndex=_current==null?-1:_items.FindIndex(video=>ReferenceEquals(video,_current));
             UpdateUpNext();
             foreach(var video in _items)AppendFeedRowItem(video);
+            RefreshFeedMatches();
             ItemCount.Text=UiText.F("{0:N0}개","{0:N0} items","{0:N0} 件",_items.Count);
             SetStatus(()=>action=="not_interested"?UiText.T("관심 없음이 YouTube에 적용되었습니다.","Not interested was applied on YouTube.","YouTube に「興味なし」を適用しました。"):UiText.T("이 채널 추천 안 함이 YouTube에 적용되었습니다.","Don’t recommend channel was applied on YouTube.","YouTube に「チャンネルをおすすめに表示しない」を適用しました。"));
         }

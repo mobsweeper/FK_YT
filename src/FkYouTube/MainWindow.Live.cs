@@ -78,11 +78,112 @@ public partial class MainWindow
     private async Task SeekRelativeAsync(double seconds)
     {
         if (AccountWorkBlocked) return;
-        if (!IsLivePlayback) { await PlayerCommandAsync("seek", seconds, "relative"); return; }
+        if (!IsLivePlayback)
+        {
+            if (_snapshot is not { Loaded: true, Ended: false } state || _videoCts is not null) return;
+            var position = _pendingSeek is { } requested && _clock.Elapsed.TotalSeconds - _pendingSeekAt <= 5
+                ? requested : state.Position;
+            if (ClampPlaybackSeek(position + seconds) is { } destination)
+                await SeekVodAsync(destination, seconds);
+            else if (state.Duration <= 0)
+                await PlayerCommandAsync("seek", seconds, "relative");
+            return;
+        }
         var basis = _pendingLiveSeek is { } pending && IsCurrentLiveSeek(pending) &&
             _clock.Elapsed.TotalSeconds - _pendingSeekAt <= 5 ? pending.Target : _snapshot?.Position ?? 0;
         if (ClampPlaybackSeek(basis + seconds) is not { } target) return;
         await SeekLiveAsync(target);
+    }
+
+    private long _vodSeekSerial;
+    private bool _vodSeekInFlight;
+    private long _positionBeforeSeek;
+    private CancellationTokenSource? _seekRecheck;
+
+    private async Task RecheckVodSeekAsync(long serial, long mediaGeneration)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(_accountCts.Token);
+        _seekRecheck = cts;
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(5), cts.Token);
+            if (serial != _vodSeekSerial || !_pendingSeek.HasValue || AccountWorkBlocked ||
+                _expectedMediaGeneration != mediaGeneration || IsLivePlayback) return;
+            cts.CancelAfter(TimeSpan.FromSeconds(2));
+            await _player.RecheckSeekPositionAsync(mediaGeneration, cts.Token);
+        }
+        catch (OperationCanceledException) { /* Superseded, confirmed, or timed out. */ }
+        catch (Exception error) when (error is IOException or InvalidOperationException or TimeoutException)
+        {
+            // The next observed position can still clear the marker. Never repeat the seek.
+            if (serial == _vodSeekSerial && !AccountWorkBlocked && _pendingSeek.HasValue)
+                SetStatus(() => UiText.T("재생 위치를 확인하는 중입니다.", "Waiting for the playback position.", "再生位置を確認中です。"));
+        }
+        finally { if (ReferenceEquals(_seekRecheck, cts)) _seekRecheck = null; }
+    }
+
+    private async Task SeekVodAsync(double target, double? relative = null)
+    {
+        if (AccountWorkBlocked || _videoCts is not null || IsLivePlayback ||
+            _snapshot is not { Loaded: true, Ended: false } state ||
+            state.MediaGeneration != _expectedMediaGeneration || state.VideoUrl != _current?.Url) return;
+
+        // An absolute click can deliberately retry an unconfirmed command. A
+        // relative key held at a boundary must not keep advancing the target.
+        var hadPendingSeek = _pendingSeek.HasValue || _vodSeekInFlight || state.Seeking;
+        var deduplicate = !_pendingSeek.HasValue || _vodSeekInFlight ||
+            (relative.HasValue && _clock.Elapsed.TotalSeconds - _pendingSeekAt <= 5);
+        if (deduplicate && !state.Seeking && Math.Abs(target - (_pendingSeek ?? state.Position)) < 0.001)
+        {
+            UpdatePauseControls();
+            return;
+        }
+        // A seek reply confirms receipt, not the new time. Only an observed
+        // position in OnSnapshot may re-enable copying the playback time.
+        var serial = ++_vodSeekSerial;
+        _seekRecheck?.Cancel();
+        _vodSeekInFlight = true;
+        _positionBeforeSeek = _player.Snapshot.PositionRevision;
+        _pendingSeek = target;
+        _pendingSeekAt = _clock.Elapsed.TotalSeconds;
+        UpdatePauseControls();
+        try
+        {
+            await _player.CommandAsync("seek", relative ?? target, relative.HasValue ? "relative+exact" : "absolute+exact");
+            if (serial == _vodSeekSerial && !AccountWorkBlocked && _pendingSeek.HasValue)
+                _ = RecheckVodSeekAsync(serial, state.MediaGeneration);
+        }
+        catch (MpvPlayerService.MpvCommandException) when (!hadPendingSeek)
+        {
+            // Only an explicit rejection of a standalone request leaves a
+            // known position. A timeout or an earlier seek still needs proof.
+            if (serial != _vodSeekSerial || AccountWorkBlocked) return;
+            _pendingSeek = null;
+            if (_snapshot is { Loaded: true, Ended: false } confirmed &&
+                confirmed.MediaGeneration == state.MediaGeneration && !IsLivePlayback)
+            {
+                if (!_seekDragging && double.IsFinite(confirmed.Position))
+                    SeekSlider.Value = Math.Clamp(confirmed.Position, SeekSlider.Minimum, SeekSlider.Maximum);
+                UpdatePopoutSnapshot(confirmed);
+            }
+            SetStatus(() => UiText.T("해당 위치로 이동하지 못했습니다. 다시 시도해 주세요.",
+                "Could not seek to that position. Try again.", "指定した位置に移動できませんでした。もう一度お試しください。"));
+        }
+        catch (Exception error) when (error is IOException or InvalidOperationException or TimeoutException or OperationCanceledException)
+        {
+            if (serial != _vodSeekSerial || AccountWorkBlocked) return;
+            if (_pendingSeek.HasValue) _ = RecheckVodSeekAsync(serial, state.MediaGeneration);
+            SetStatus(() => UiText.T("이동 결과를 확인하지 못했습니다. 현재 재생 위치를 표시합니다.",
+                "Could not confirm the seek. Showing the current position.", "シーク結果を確認できませんでした。現在の再生位置を表示します。"));
+        }
+        finally
+        {
+            if (serial == _vodSeekSerial)
+            {
+                _vodSeekInFlight = false;
+                if (!_closing) UpdatePauseControls();
+            }
+        }
     }
 
     private bool IsCurrentLiveSeek(LiveSeekRequest request) => !AccountWorkBlocked && _playerStarted &&

@@ -662,15 +662,88 @@ public partial class MainWindow
         // The disabled HWND keeps foreign-player focus away from keyboard shortcuts.
         // Win32 passes the press to the enabled WPF video surface in either window.
         e.Handled = true;
-        if (ReferenceEquals(sender, _popoutSurface)) _popoutPause?.Focus();
+        if (ReferenceEquals(sender, _popoutSurface) || ReferenceEquals(sender, _popoutAudioStage)) _popoutPause?.Focus();
         else PlayPauseButton.Focus();
         Pause_Click(sender, e);
+    }
+
+    private bool CanShareCurrentPosition =>
+        !AccountWorkBlocked && _videoCts is null && !_seekDragging && !_popoutSeekDragging && !_vodSeekInFlight && _pendingSeek is null &&
+        _current is { Kind:"video" } item && item.LiveStatus is not ("is_live" or "is_upcoming" or "post_live") &&
+        _snapshot is { Loaded:true, Ended:false, Seeking:false, AuthenticationRequired:false } state &&
+        state.LiveStatus is not ("is_live" or "is_upcoming" or "post_live") && !_liveFromStartPlayback &&
+        state.MediaGeneration==_expectedMediaGeneration && state.VideoUrl==item.Url &&
+        double.IsFinite(state.Position) && state.Position>=0 && state.Position<int.MaxValue &&
+        double.IsFinite(state.Duration) && state.Duration>state.Position;
+
+    private bool TryTimestampShortcut(KeyEventArgs args)
+    {
+        if(args.Handled || args.Key!=Key.C || Keyboard.Modifiers!=(ModifierKeys.Control|ModifierKeys.Shift))
+            return false;
+        for(DependencyObject? obj=args.OriginalSource as DependencyObject; obj is not null;
+            obj=obj is Visual ? VisualTreeHelper.GetParent(obj) : LogicalTreeHelper.GetParent(obj))
+            if(obj is TextBoxBase or PasswordBox or ComboBox or MenuBase or MenuItem)return false;
+        args.Handled=true;
+        if(!args.IsRepeat)
+        {
+            var fromPopout = _popoutWindow is not null && args.OriginalSource is DependencyObject source &&
+                ReferenceEquals(Window.GetWindow(source),_popoutWindow);
+            Timestamp_Click(fromPopout ? _popoutTimeLink ?? TimestampButton : TimestampButton,args);
+        }
+        return true;
+    }
+
+    private void Timestamp_Click(object sender,RoutedEventArgs e)
+    {
+        if(_closing || !CanShareCurrentPosition || _current is not {} video || _snapshot is not {} state)return;
+        if(!YouTubeService.TryVideoUrl(video.Url,out var id,out var url) || id!=video.Id)
+        {
+            SetStatus(()=>UiText.T("공유할 영상 주소를 확인할 수 없습니다.","Could not find a video URL to share.","共有する動画 URL を確認できません。"));
+            return;
+        }
+        var second=(int)Math.Floor(state.Position);
+        var link=url+"&t="+second.ToString(System.Globalization.CultureInfo.InvariantCulture)+"s";
+        CopyCleanLink(link,sender as Button,second);
+    }
+
+    private int _linkReceipt;
+    private Button? _linkReceiptTarget;
+    private void ClearLinkReceipt()
+    {
+        _linkReceipt++;
+        if(_linkReceiptTarget is {} previous) previous.Tag=null;
+        _linkReceiptTarget=null;
+    }
+
+    private void CopyCleanLink(string url,Button? target,int? second=null)
+    {
+        ClearLinkReceipt();
+        try { _copyShareText(url); }
+        catch (ExternalException)
+        {
+            SetStatus(()=>UiText.T("클립보드에 복사하지 못했습니다. 다시 시도해 주세요.","Could not copy to the clipboard. Try again.","クリップボードにコピーできませんでした。もう一度お試しください。"));
+            return;
+        }
+        if(second is {} time)
+            SetStatus(()=>UiText.F("{0}부터 재생하는 링크를 복사했습니다.","Copied a link to {0}.","{0} から再生するリンクをコピーしました。",VideoItem.FormatTime(time)));
+        else
+            SetStatus(()=>UiText.T("영상 주소를 복사했습니다.","Video URL copied.","動画 URL をコピーしました。"));
+        if(target is null || !target.IsVisible)return;
+        _linkReceiptTarget=target;
+        target.Tag="copied";
+        _=HideLinkReceiptAsync(_linkReceipt);
+    }
+
+    private async Task HideLinkReceiptAsync(int receipt)
+    {
+        await Task.Delay(1800);
+        if(!_closing && receipt==_linkReceipt)ClearLinkReceipt();
     }
 
     private void Share_Click(object sender, RoutedEventArgs e)
     {
         if (_closing) return;
-        CopyVideoShareLink(_current);
+        CopyPlainVideoLink(_current, sender as Button);
     }
 
     private void CardShare_Click(object sender, RoutedEventArgs e)
@@ -680,21 +753,15 @@ public partial class MainWindow
         CopyVideoShareLink(item);
     }
 
-    private void CopyVideoShareLink(VideoItem? item)
+    private void CopyVideoShareLink(VideoItem? item) => CopyPlainVideoLink(item,null);
+
+    private void CopyPlainVideoLink(VideoItem? item,Button? target)
     {
         if (item is not { Kind: "video" } || !YouTubeService.TryVideoUrl(item.Url, out _, out var cleanUrl))
         {
             SetStatus(()=>UiText.T("공유할 영상 주소를 확인할 수 없습니다.","Could not find a video URL to share.","共有する動画 URL を確認できません。"));
             return;
         }
-        try
-        {
-            _copyShareText(cleanUrl);
-            SetStatus(()=>UiText.T("영상 주소를 복사했습니다.","Video URL copied.","動画 URL をコピーしました。"));
-        }
-        catch (ExternalException)
-        {
-            SetStatus(()=>UiText.T("클립보드에 복사하지 못했습니다. 다시 시도해 주세요.","Could not copy to the clipboard. Try again.","クリップボードにコピーできませんでした。もう一度お試しください。"));
-        }
+        CopyCleanLink(cleanUrl,target);
     }
 }

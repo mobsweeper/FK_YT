@@ -5,6 +5,8 @@ public sealed record PlaybackSnapshot
     public long MediaGeneration { get; init; }
     // Orders actual state changes across the player's entire lifetime.
     public long Revision { get; init; }
+    // Only time-pos increments this value. A volume or pause notification isn't a fresh clock sample.
+    internal long PositionRevision { get; init; }
     public string? VideoUrl { get; init; }
     public double Position { get; init; }
     public double Duration { get; init; }

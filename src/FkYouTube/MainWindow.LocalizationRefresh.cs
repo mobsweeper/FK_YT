@@ -13,6 +13,7 @@ public partial class MainWindow
         UpdateToolState();
         RefreshToolUpdateUiText();
         RefreshBrowseUiText();
+        RefreshFeedMatchCount();
         RefreshFeatureUiText();
         RefreshHistoryOutboxUi();
         RefreshQueueUiText();
@@ -24,13 +25,14 @@ public partial class MainWindow
         UpdatePauseControls();
         RefreshLiveControls(_snapshot);
         if (_snapshot is {} snapshot) RefreshDecoderLabel(snapshot);
+        else if (_current is not null) ResetPlaybackDisplay();
         if (_statusTextFactory is {} status) StatusText.Text = status();
     }
 
     private void RefreshDecoderLabel(PlaybackSnapshot snapshot)
     {
         DecoderLabel.Text = _activeAudioOnly
-            ? UiText.T("오디오 전용", "Audio only", "音声のみ")
+            ? string.Empty
             : snapshot.HardwareDecoder is null or "unavailable"
                 ? UiText.T("디코더 확인 중", "Checking decoder", "デコーダーを確認中")
                 : string.IsNullOrWhiteSpace(snapshot.HardwareDecoder) || snapshot.HardwareDecoder == "no"

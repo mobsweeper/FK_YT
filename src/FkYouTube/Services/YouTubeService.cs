@@ -94,6 +94,21 @@ public sealed class YouTubeService
         return true;
     }
 
+    // Keep canonical media identity independent of a one-time playback offset.
+    internal static double? VideoStartSeconds(string input)
+    {
+        if (!TryVideoUrl(input, out _, out _) || !TryYouTubeUri(input, out var uri)) return null;
+        var raw = QueryValue(uri, "t") ?? QueryValue(uri, "start");
+        if (raw is not { Length: > 0 and <= 24 }) return null;
+        var match = Regex.Match(raw, @"\A(?:(?<h>[0-9]{1,6})h)?(?:(?<m>[0-9]{1,8})m)?(?:(?<s>[0-9]{1,10})s?)?\z",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (!match.Success) return null;
+        long Component(string key) => match.Groups[key].Success
+            ? long.Parse(match.Groups[key].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
+        var seconds = Component("h") * 3600 + Component("m") * 60 + Component("s");
+        return seconds < int.MaxValue ? seconds : null;
+    }
+
     private static bool TryYouTubeUri(string input, out Uri uri)
     {
         uri = null!;
@@ -525,7 +540,24 @@ public sealed class YouTubeService
         args.AddRange(["--no-write-comments","--simulate","--no-check-formats","--ignore-no-formats-error","--dump-single-json",canonical]);
         var result=await RunYtDlpAsync(args,channel,TimeSpan.FromSeconds(45),ct,lease:lease);
         if(result.ExitCode!=0)throw new YouTubeAccessException(ProcessRunner.ClassifyError(result.Error),lease.Path is not null);
-        try{using var doc=JsonDocument.Parse(result.Output);return ParsePlaybackStatus(doc.RootElement,videoId);}
+        try
+        {
+            using var doc=JsonDocument.Parse(result.Output);
+            var video=doc.RootElement;
+            var status=ParsePlaybackStatus(video,videoId);
+            // Optional display metadata must never affect media validation.
+            if(video.TryGetProperty("title",out var title) && title.ValueKind==JsonValueKind.String)
+            {
+                try
+                {
+                    var text=title.GetString()?.Trim();
+                    if(text is {Length:>0 and <=512} && !text.Any(char.IsControl))
+                        status=status with {Title=text};
+                }
+                catch(InvalidOperationException) { /* Ignore malformed text, e.g. an unpaired surrogate. */ }
+            }
+            return status;
+        }
         catch(JsonException){throw InvalidMetadata();}
     }
 
@@ -603,9 +635,11 @@ public sealed class YouTubeService
         var height=NormalizeMaxHeight(maxHeight);
         if(video.TryGetProperty("formats",out var formats) && formats.ValueKind==JsonValueKind.Array)
         {
-            foreach(var format in formats.EnumerateArray().Reverse())
+            // Keep yt-dlp's rank within each group. If all originals fail the
+            // cap or live transport checks, try the remaining supported streams.
+            foreach(var format in formats.EnumerateArray().Reverse().OrderByDescending(IsOriginalAudioFormat))
             {
-                if(!IsPreparedHls(format) || !HasMuxedCodecs(format) || !format.TryGetProperty("height",out var pixels) ||
+                if(HasFailedFormatProbe(format) || !IsPreparedHls(format) || !HasMuxedCodecs(format) || !format.TryGetProperty("height",out var pixels) ||
                     pixels.ValueKind!=JsonValueKind.Number || !pixels.TryGetInt32(out var h) || h is <=0 or >16384 || height>0 && h>height)continue;
                 // Copy only this rendition and shared caption/header metadata.
                 // A DASH selection's fragments/protocol must not leak into HLS.
@@ -676,7 +710,7 @@ public sealed class YouTubeService
             if(requested.ValueKind!=JsonValueKind.Array || requested.GetArrayLength()!=1)throw UnsupportedLiveMedia();
             format=requested[0];
         }
-        if(!IsPreparedHls(format) || !TryPreparedHlsUrl(format,"url","hls_playlist",out var source) ||
+        if(HasFailedFormatProbe(video) || HasFailedFormatProbe(format) || !IsPreparedHls(format) || !TryPreparedHlsUrl(format,"url","hls_playlist",out var source) ||
             !HasMuxedCodecs(format) || !format.TryGetProperty("height",out var selectedHeight) || selectedHeight.ValueKind!=JsonValueKind.Number ||
             !selectedHeight.TryGetInt32(out var selectedPixels) || selectedPixels is <=0 or >16384)throw UnsupportedLiveMedia();
         if(video.TryGetProperty("protocol",out var topProtocol) && topProtocol.ValueKind!=JsonValueKind.Null && !IsPreparedHls(video))throw UnsupportedLiveMedia();
@@ -702,7 +736,7 @@ public sealed class YouTubeService
         var resolutions=new SortedSet<int>();
         void AddResolution(JsonElement item)
         {
-            if(IsPreparedHls(item) && HasMuxedCodecs(item) && !HasUnsupportedLiveTransport(item) && TryPreparedHlsUrl(item,"url","hls_playlist",out _) &&
+            if(!HasFailedFormatProbe(item) && IsPreparedHls(item) && HasMuxedCodecs(item) && !HasUnsupportedLiveTransport(item) && TryPreparedHlsUrl(item,"url","hls_playlist",out _) &&
                 item.TryGetProperty("height",out var h) && h.ValueKind==JsonValueKind.Number && h.TryGetInt32(out var pixels) && pixels is >0 and <=16384)
                 resolutions.Add(pixels);
         }
@@ -741,13 +775,13 @@ public sealed class YouTubeService
     public async Task<PreparedVideo> ResolveNextAsync(string url,int maxHeight,CancellationToken ct,bool incognito=false,string? subtitleLanguage=null,bool audioOnly=false)
     {
         ct.ThrowIfCancellationRequested();
-        if(!TryVideoUrl(url,out _,out var canonical))throw new InvalidDataException(UiText.T("지원되지 않는 영상 주소입니다.","This video URL is not supported.","この動画 URL はサポートされていません。"));
+        if(!TryVideoUrl(url,out var videoId,out var canonical))throw new InvalidDataException(UiText.T("지원되지 않는 영상 주소입니다.","This video URL is not supported.","この動画 URL はサポートされていません。"));
         if(!incognito && _session.SelectedChannel is not null && !audioOnly)
         {
             try
             {
                 var playback=await ResolvePlaybackAsync(canonical,maxHeight,ct,false,subtitleLanguage,verifiedVod:true);
-                return (playback.Vod??throw InvalidMetadata()) with{Status=playback.Status,RequiresVerifiedPlayback=true};
+                return (playback.Vod??throw InvalidMetadata()) with{Status=ConfirmPreloadStatus(playback.Status,videoId),RequiresVerifiedPlayback=true};
             }
             catch(IOException ex)when(ex.InnerException is TimeoutException){throw new YouTubeAccessException("network",true);}
         }
@@ -765,10 +799,16 @@ public sealed class YouTubeService
         try
         {
             using var doc=JsonDocument.Parse(result.Output);
-            return ParsePreparedVideo(doc.RootElement,audioOnly) with{Status=ParsePlaybackStatus(doc.RootElement)};
+            var status=ConfirmPreloadStatus(ParsePlaybackStatus(doc.RootElement),videoId);
+            return ParsePreparedVideo(doc.RootElement,audioOnly) with{Status=status};
         }
         catch(JsonException){throw InvalidMetadata();}
     }
+    // mpv can begin buffering as soon as the entry is appended. Defer uncertain
+    // metadata to the ordinary load path before exposing any URL for preloading.
+    private static PlaybackStatus ConfirmPreloadStatus(PlaybackStatus status,string videoId) =>
+        status.VideoId==videoId && status.LiveStatus is "not_live" or "was_live" ? status : throw InvalidMetadata();
+
     public static PreparedVideo ParsePreparedVideo(JsonElement video)=>ParsePreparedVideo(video,false);
     public static PreparedVideo ParsePreparedVideo(JsonElement video,bool audioOnly)
     {
@@ -967,6 +1007,7 @@ public sealed class YouTubeService
 public sealed record PreparedCaption(string Language,string Url);
 public sealed record PlaybackStatus(string VideoId,string LiveStatus,DateTimeOffset? ScheduledStart=null)
 {
+    internal string? Title { get; init; }
     public bool IsLive=>LiveStatus=="is_live";
     public bool IsUpcoming=>LiveStatus=="is_upcoming";
     public bool HasEnded=>LiveStatus is "post_live" or "was_live";

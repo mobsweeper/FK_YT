@@ -62,12 +62,10 @@ public partial class MainWindow
         // Resolve labels and enabled state just as the native menu opens. This
         // remains current after a language change, with no cached translations.
         var canControl = !AccountWorkBlocked && _current is not null;
-        var paused = _playPauseIntent?.Paused ?? _snapshot?.Paused ?? _pausedPlaybackIntent;
         return
         [
             new(TrayIcon.Command.Restore, UiText.T("창 복원", "Restore", "ウィンドウを復元"), !_closing),
-            new(TrayIcon.Command.TogglePlayback, paused ? UiText.T("재생", "Play", "再生") :
-                UiText.T("일시정지", "Pause", "一時停止"), canControl && (_playerStarted || _videoCts is not null)),
+            new(TrayIcon.Command.TogglePlayback, PlaybackActionText(), canControl && (_playerStarted || _videoCts is not null)),
             new(TrayIcon.Command.Next, UiText.T("다음 영상", "Next", "次の動画"), canControl && NextVideoButton.IsEnabled),
             new(TrayIcon.Command.Exit, UiText.T("종료", "Exit", "終了"), !_closing)
         ];

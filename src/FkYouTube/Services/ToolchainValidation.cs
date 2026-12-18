@@ -18,7 +18,6 @@ internal static class ToolchainValidation
     internal static int CompareVersions(string first, string second)
     {
         var a = NormalizeVersion(first).Split('.').Select(int.Parse).ToArray();
-        if (second == "unknown") return 1;
         var b = NormalizeVersion(second).Split('.').Select(int.Parse).ToArray();
         for (var i = 0; i < Math.Max(a.Length, b.Length); i++)
         {
@@ -26,6 +25,17 @@ internal static class ToolchainValidation
             if (result != 0) return result;
         }
         return 0;
+    }
+    internal static string DenoRequirement(IEnumerable<string> requirements, string pythonVersion)
+    {
+        var matches = requirements.Where(item =>
+            Regex.IsMatch(item, @"^deno\s*(?:[<>=!~;]|$)", RegexOptions.CultureInvariant) &&
+            DependencyMarkerApplies(item, "deno", pythonVersion)).Distinct(StringComparer.Ordinal).ToArray();
+        if (matches.Length != 1) throw new InvalidDataException("The Deno requirement is missing or ambiguous.");
+        var requirement = matches[0]["deno".Length..].Split(';')[0].Trim();
+        if (!Regex.IsMatch(requirement, @"^>=\s*\d+(?:\.\d+){1,3}\z", RegexOptions.CultureInvariant))
+            throw new InvalidDataException("The new Deno requirement needs a newer FK_YT app.");
+        return requirement;
     }
     internal static void RequireVersion(string? requirement, string version)
     {

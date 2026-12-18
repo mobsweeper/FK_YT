@@ -109,6 +109,20 @@ internal static class ToolchainStore
         var versions = BundledVersions(paths);
         return new(paths.BundledYtDlp, paths.BundledDeno, null, versions.YtDlp, versions.Deno, versions.Ejs);
     }
+    // A Deno overlay can outlive the FK_YT release which installed it. Use the
+    // actual bundled wheel's applicable requirement after an app upgrade.
+    internal static string BundledDenoRequirement(RuntimePaths paths)
+    {
+        using var document = JsonDocument.Parse(FileBoundary.ReadBoundedFile(Path.Combine(paths.Root, "dependencies.lock.json"), 1024 * 1024));
+        var components = document.RootElement.GetProperty("components");
+        var package = components.GetProperty("ytDlpPython");
+        if (ToolchainValidation.CompareVersions(package.GetProperty("version").GetString()!,
+                components.GetProperty("ytDlp").GetProperty("version").GetString()!) != 0)
+            throw new InvalidDataException("The bundled yt-dlp executable and Python versions disagree.");
+        return ToolchainValidation.DenoRequirement(
+            package.GetProperty("requiresDist").EnumerateArray().Select(item => item.GetString() ?? ""),
+            components.GetProperty("python").GetProperty("version").GetString()!);
+    }
     internal static ToolchainManifest ReadManifest(RuntimePaths paths, string id, string tool, bool verify = true, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -167,7 +181,7 @@ internal static class ToolchainStore
         cancellationToken.ThrowIfCancellationRequested();
         ValidateSelection(selection);
         var snapshot = Bundled(paths);
-        string? requiresDeno = ">=2.6.6";
+        string? requiresDeno = null;
         if (selection.YtDlp is { } yt)
         {
             var manifest = ReadSnapshotManifest(paths, selection, yt, "yt-dlp", verify, cancellationToken);
@@ -181,7 +195,8 @@ internal static class ToolchainStore
             var manifest = ReadSnapshotManifest(paths, selection, deno, "deno", verify, cancellationToken);
             snapshot = snapshot with { DenoPath = ToolchainValidation.ChildPath(VersionsRoot(paths), deno + "/deno.exe"), DenoVersion = manifest.Version };
         }
-        if (snapshot.DenoVersion != "unknown") ToolchainValidation.RequireVersion(requiresDeno, snapshot.DenoVersion);
+        if (selection.YtDlp is not null || selection.Deno is not null)
+            ToolchainValidation.RequireVersion(selection.YtDlp is null ? BundledDenoRequirement(paths) : requiresDeno, snapshot.DenoVersion);
         return snapshot;
     }
     internal static async Task ValidateOfflineAsync(RuntimePaths paths, RuntimeToolchainSnapshot snapshot, CancellationToken ct,

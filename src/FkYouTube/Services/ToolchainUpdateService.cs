@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -10,12 +11,17 @@ namespace FkYouTube.Services;
 /// <summary>Manual, stable-only upstream downloads. Never changes the running set.</summary>
 public sealed class ToolchainUpdateService
 {
-    private static readonly string AppVersion = typeof(ToolchainUpdateService).Assembly.GetName().Version is { } version
-        ? new Version(version.Major, version.Minor, Math.Max(version.Build, 0)).ToString()
-        : "0.0.0";
+    internal const string AppReleasesUrl = "https://github.com/mobsweeper/FK_YT/releases";
+    private const string AppLatestApi = "https://api.github.com/repos/mobsweeper/FK_YT/releases/latest";
+    // Preserve the preview label and omit SDK-added source revision metadata.
+    internal static readonly string AppVersion = typeof(ToolchainUpdateService).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
+        ?? typeof(ToolchainUpdateService).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
     private readonly RuntimePaths _paths;
     private readonly HttpClient _http;
-    private readonly Dictionary<string, ToolchainUpdateInfo> _issued = new(StringComparer.Ordinal);
+    // Only the last check for the same tool and journal can authorize staging.
+    // All accesses are serialized by _gate, including journal changes.
+    private readonly Dictionary<ToolchainTool, (ToolchainUpdateInfo Info, ToolchainSelection Active, ToolchainSelection? Pending)> _issued = [];
     private readonly SemaphoreSlim _gate = new(1, 1);
     private static readonly HttpClient OfficialHttp = new(new HttpClientHandler
     {
@@ -24,6 +30,34 @@ public sealed class ToolchainUpdateService
     }) { Timeout = Timeout.InfiniteTimeSpan };
     public ToolchainUpdateService(RuntimePaths paths) : this(paths, OfficialHttp) { }
     internal ToolchainUpdateService(RuntimePaths paths, HttpClient http) { _paths = paths; _http = http; }
+
+    internal async Task<AppUpdateInfo> CheckAppAsync(CancellationToken cancellationToken = default)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(25));
+        try
+        {
+            // Metadata only. Never follow a redirected repo, select an installer
+            // asset or open a URL from a remote response.
+            using var release = await JsonAsync(AppLatestApi, deadline.Token, allowRedirects: false).ConfigureAwait(false);
+            var root = release.RootElement;
+            if (root.GetProperty("draft").GetBoolean() || root.GetProperty("prerelease").GetBoolean())
+                throw new InvalidDataException("The FK_YT release is not stable.");
+            var tag = RequiredString(root, "tag_name");
+            if (!Regex.IsMatch(tag, @"^v[0-9]{1,5}(?:\.[0-9]{1,9}){1,2}\z", RegexOptions.CultureInvariant) ||
+                RequiredString(root, "html_url") != AppReleasesUrl + "/tag/" + tag)
+                throw new InvalidDataException("Unexpected FK_YT stable release metadata.");
+            var stable = tag[1..];
+            var current = AppVersion.Split('-', 2);
+            var comparison = ToolchainValidation.CompareVersions(stable, current[0]);
+            // 1.4.0 final is newer than 1.4.0-preview.1.
+            if (comparison == 0 && current.Length == 2) comparison = 1;
+            deadline.Token.ThrowIfCancellationRequested();
+            return new(AppVersion, stable, comparison);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        { throw new IOException("The FK_YT release check timed out."); }
+    }
 
     public Task<ToolchainStatus> GetStatusAsync(CancellationToken cancellationToken = default) =>
         Task.Run(() => GetStatus(cancellationToken), cancellationToken);
@@ -34,19 +68,22 @@ public sealed class ToolchainUpdateService
         var selected = _paths.Toolchain;
         string? pending = null;
         var canRollback = false;
+        var hasPending = false;
         try
         {
             var state = ToolchainStore.ReadState(_paths);
-            canRollback = state.Previous is not null && state.Previous != state.Active && !ToolchainStore.IsKnownInvalid(_paths, state.Previous);
+            canRollback = !state.ActivationInProgress && state.Previous is not null && state.Previous != state.Active &&
+                !ToolchainStore.IsKnownInvalid(_paths, state.Previous);
             if (state.Pending is { } selection)
             {
+                hasPending = !state.ActivationInProgress;
                 var next = ToolchainStore.Snapshot(_paths, selection, verify: false);
                 pending = $"yt-dlp {next.YtDlpVersion}; Deno {next.DenoVersion}";
             }
         }
         catch (Exception ex) when (ToolchainStore.IsRecoverable(ex)) { }
         return new ToolchainStatus(selected?.YtDlpVersion ?? bundled.YtDlp,
-            selected?.DenoVersion ?? bundled.Deno, pending, canRollback, _paths.ToolchainStartupMessage);
+            selected?.DenoVersion ?? bundled.Deno, pending, canRollback, _paths.ToolchainStartupMessage) { HasPending = hasPending };
     }
 
     public async Task<ToolchainUpdateInfo> CheckAsync(ToolchainTool tool, CancellationToken cancellationToken = default)
@@ -55,6 +92,7 @@ public sealed class ToolchainUpdateService
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            _issued.Remove(tool);
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(TimeSpan.FromSeconds(90));
             var ct = deadline.Token;
@@ -70,7 +108,10 @@ public sealed class ToolchainUpdateService
             var assets = new List<ToolchainAsset>();
             var executable = tool == ToolchainTool.YtDlp ? "yt-dlp.exe" : "deno-x86_64-pc-windows-msvc.zip";
             assets.Add(GitHubAsset(root, repo, tag, executable, tool == ToolchainTool.YtDlp ? "exe" : "deno-zip"));
-            var status = await GetStatusAsync(ct).ConfigureAwait(false);
+            var state = ToolchainStore.ReadState(_paths);
+            if (state.ActivationInProgress) throw new IOException("A tool activation must be recovered by restarting the app first.");
+            var active = _paths.Toolchain ?? ToolchainStore.Snapshot(_paths, state.Active, verify: false, cancellationToken: ct);
+            var pending = state.Pending is null ? null : ToolchainStore.Snapshot(_paths, state.Pending, verify: false, cancellationToken: ct);
             string? ejs = null, pythonRequirement = null, denoRequirement = null;
             if (tool == ToolchainTool.YtDlp)
             {
@@ -89,13 +130,7 @@ public sealed class ToolchainUpdateService
                     .Select(match => match.Success ? match.Groups[1].Value : throw new InvalidDataException("The new EJS requirement needs a newer FK_YT app.")).Distinct(StringComparer.Ordinal).ToArray();
                 if (ejsVersions.Length != 1) throw new InvalidDataException("The upstream EJS dependency is missing or ambiguous.");
                 ejs = ejsVersions[0];
-                var denoDependencies = requirements.Where(item => Regex.IsMatch(item, @"^deno\s*(?:[<>=!~;]|$)", RegexOptions.CultureInvariant) &&
-                    ToolchainValidation.DependencyMarkerApplies(item, "deno", pythonVersion)).Distinct(StringComparer.Ordinal).ToArray();
-                if (denoDependencies.Length != 1) throw new InvalidDataException("The upstream Deno requirement is missing or ambiguous.");
-                var denoDependency = denoDependencies[0];
-                denoRequirement = denoDependency["deno".Length..].Split(';')[0].Trim();
-                if (!Regex.IsMatch(denoRequirement, @"^>=\s*\d+(?:\.\d+){1,3}\z", RegexOptions.CultureInvariant))
-                    throw new InvalidDataException("The new Deno requirement needs a newer FK_YT app.");
+                denoRequirement = ToolchainValidation.DenoRequirement(requirements, pythonVersion);
                 assets.Add(PyPiWheel(package.RootElement, "yt_dlp", "wheel"));
                 using var ejsPackage = await JsonAsync("https://pypi.org/pypi/yt-dlp-ejs/" + ejs + "/json", ct).ConfigureAwait(false);
                 var ejsInfo = ejsPackage.RootElement.GetProperty("info");
@@ -105,14 +140,10 @@ public sealed class ToolchainUpdateService
                     throw new InvalidDataException("The new EJS has dependencies this app does not manage. Update FK_YT first.");
                 assets.Add(PyPiWheel(ejsPackage.RootElement, "yt_dlp_ejs", "ejs-wheel"));
             }
-            var candidate = new ToolchainUpdateInfo(tool, tag.TrimStart('v'), tool == ToolchainTool.YtDlp ? status.YtDlpVersion : status.DenoVersion,
-                releaseUrl, assets, ejs, pythonRequirement, denoRequirement);
-            lock (_issued)
-            {
-                // Bound cached metadata even if a user checks repeatedly.
-                if (_issued.Count >= 16) _issued.Clear();
-                _issued[candidate.Id] = candidate;
-            }
+            var candidate = new ToolchainUpdateInfo(tool, tag.TrimStart('v'), tool == ToolchainTool.YtDlp ? active.YtDlpVersion : active.DenoVersion,
+                releaseUrl, assets, ejs, pythonRequirement, denoRequirement, tool == ToolchainTool.YtDlp ? pending?.YtDlpVersion : pending?.DenoVersion);
+            ct.ThrowIfCancellationRequested();
+            if (candidate.IsUpdateAvailable) _issued[tool] = (candidate, state.Active, state.Pending);
             return candidate;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -125,21 +156,29 @@ public sealed class ToolchainUpdateService
     private async Task StageCoreAsync(ToolchainUpdateInfo update, IProgress<ToolchainUpdateProgress>? progress, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(update);
-        lock (_issued)
-            if (!_issued.TryGetValue(update.Id, out var issued) || !ReferenceEquals(issued, update))
-                throw new InvalidOperationException("Check the official release again before downloading.");
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         string? stage = null;
         var probeReceipts = new List<ProcessStopReceipt>();
         try
         {
+            if (!_issued.TryGetValue(update.Tool, out var issued) || !ReferenceEquals(issued.Info, update) || !update.IsUpdateAvailable)
+                throw new InvalidOperationException("Check the official release again before downloading.");
             using var fileLock = ToolchainStore.AcquireLock(_paths);
             var state = ToolchainStore.ReadState(_paths);
             if (state.ActivationInProgress) throw new IOException("A tool activation must be recovered by restarting the app first.");
+            if (state.Active != issued.Active || state.Pending != issued.Pending)
+                throw new InvalidOperationException("The tool selection has changed. Check for updates again.");
             var selection = state.Pending ?? state.Active;
             var current = ToolchainStore.Snapshot(_paths, selection, cancellationToken: cancellationToken);
+            var selectedVersion = update.Tool == ToolchainTool.YtDlp ? current.YtDlpVersion : current.DenoVersion;
+            if (ToolchainValidation.CompareVersions(update.Version, selectedVersion) <= 0)
+                throw new InvalidOperationException("An equal or newer version is already selected.");
             if (update.Tool == ToolchainTool.YtDlp)
                 ToolchainValidation.RequireVersion(update.RequiresDeno, current.DenoVersion);
+            else
+                ToolchainValidation.RequireVersion(selection.YtDlp is { } selectedYt
+                    ? ToolchainStore.ReadManifest(_paths, selectedYt, "yt-dlp", false).RequiresDeno
+                    : ToolchainStore.BundledDenoRequirement(_paths), update.Version);
             var tool = update.Tool == ToolchainTool.YtDlp ? "yt-dlp" : "deno";
             var id = tool + "-" + ToolchainValidation.NormalizeVersion(update.Version) + "-" + Guid.NewGuid().ToString("N");
             FileBoundary.EnsureRegularPath(ToolchainStore.StagingRoot(_paths));
@@ -172,10 +211,6 @@ public sealed class ToolchainUpdateService
                 var asset = update.Assets.Single(item => item.Kind == "deno-zip");
                 ToolchainValidation.ExtractArchive(Path.Combine(downloads, asset.Name), stage, 250L * 1024 * 1024, path => path == "deno.exe", 4, cancellationToken);
                 current = current with { DenoPath = Path.Combine(stage, "deno.exe"), DenoVersion = update.Version };
-                // An already prepared yt-dlp set can impose a newer Deno floor.
-                if (selection.YtDlp is { } selectedYt)
-                    ToolchainValidation.RequireVersion(ToolchainStore.ReadManifest(_paths, selectedYt, "yt-dlp", false).RequiresDeno, update.Version);
-                else ToolchainValidation.RequireVersion(">=2.6.6", update.Version);
             }
             await SaveNoticesAsync(stage, update, cancellationToken).ConfigureAwait(false);
             progress?.Report(new("Running offline version and worker compatibility checks"));
@@ -197,6 +232,7 @@ public sealed class ToolchainUpdateService
             // unselected complete version, never a partially activated runtime.
             state.Pending = update.Tool == ToolchainTool.YtDlp ? selection with { YtDlp = id } : selection with { Deno = id };
             ToolchainStore.WriteState(_paths, state);
+            _issued.Clear();
             progress?.Report(new("Verified update prepared. Restart FK_YT to apply it."));
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -212,11 +248,13 @@ public sealed class ToolchainUpdateService
             _gate.Release();
         }
     }
-    public Task RestoreBundledAsync(CancellationToken cancellationToken = default) => ScheduleAsync(true, cancellationToken);
-    public Task RollbackAsync(CancellationToken cancellationToken = default) => ScheduleAsync(false, cancellationToken);
+    private enum Reservation { Bundled, Previous, Discard }
+    public Task RestoreBundledAsync(CancellationToken cancellationToken = default) => ScheduleAsync(Reservation.Bundled, cancellationToken);
+    public Task RollbackAsync(CancellationToken cancellationToken = default) => ScheduleAsync(Reservation.Previous, cancellationToken);
+    public Task DiscardPendingAsync(CancellationToken cancellationToken = default) => ScheduleAsync(Reservation.Discard, cancellationToken);
     public static Task DrainStageCleanupAsync() => ToolchainStore.DrainStageCleanupAsync(TimeSpan.FromSeconds(5));
-    private Task ScheduleAsync(bool bundled, CancellationToken ct) => Task.Run(() => ScheduleCoreAsync(bundled, ct), ct);
-    private async Task ScheduleCoreAsync(bool bundled, CancellationToken ct)
+    private Task ScheduleAsync(Reservation action, CancellationToken ct) => Task.Run(() => ScheduleCoreAsync(action, ct), ct);
+    private async Task ScheduleCoreAsync(Reservation action, CancellationToken ct)
     {
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -224,15 +262,22 @@ public sealed class ToolchainUpdateService
             using var fileLock = ToolchainStore.AcquireLock(_paths);
             ToolchainState state;
             try { state = ToolchainStore.ReadState(_paths); }
-            catch (Exception ex) when (bundled && ToolchainStore.IsRecoverable(ex))
+            catch (Exception ex) when (action == Reservation.Bundled && ToolchainStore.IsRecoverable(ex))
             { ToolchainStore.PreserveInvalidState(_paths); state = new(); }
             if (state.ActivationInProgress) throw new IOException("A tool activation must be recovered by restarting the app first.");
-            var selection = bundled ? new ToolchainSelection() : state.Previous ?? throw new InvalidOperationException("No previous tool set is available.");
-            _ = ToolchainStore.Snapshot(_paths, selection, cancellationToken: ct);
+            // Discard never deletes completed tools or changes rollback history.
+            // A broken pending manifest must remain possible to discard.
+            var selection = action switch
+            {
+                Reservation.Bundled => new ToolchainSelection(),
+                Reservation.Previous => state.Previous ?? throw new InvalidOperationException("No previous tool set is available."),
+                _ => null
+            };
+            if (selection is not null) _ = ToolchainStore.Snapshot(_paths, selection, cancellationToken: ct);
             ct.ThrowIfCancellationRequested();
-            state.Pending = selection;
-            state.ActivationInProgress = false;
+            state.Pending = selection == state.Active ? null : selection;
             ToolchainStore.WriteState(_paths, state);
+            _issued.Clear();
         }
         finally { _gate.Release(); }
     }
@@ -337,9 +382,9 @@ public sealed class ToolchainUpdateService
         if (bytes.Length == 0) throw new InvalidDataException("An upstream license notice is empty.");
         await File.WriteAllBytesAsync(path, bytes, deadline.Token).ConfigureAwait(false);
     }
-    private async Task<JsonDocument> JsonAsync(string url, CancellationToken ct)
+    private async Task<JsonDocument> JsonAsync(string url, CancellationToken ct, bool allowRedirects = true)
     {
-        using var response = await SendAsync(new Uri(url), ct).ConfigureAwait(false);
+        using var response = await SendAsync(new Uri(url), ct, allowRedirects).ConfigureAwait(false);
         var bytes = await ReadBoundedAsync(response, 8 * 1024 * 1024, ct).ConfigureAwait(false);
         try { return JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 48 }); }
         catch (JsonException ex) { throw new InvalidDataException("The official update metadata could not be read.", ex); }
@@ -385,7 +430,7 @@ public sealed class ToolchainUpdateService
         }
         return output.ToArray();
     }
-    private async Task<HttpResponseMessage> SendAsync(Uri url, CancellationToken ct)
+    private async Task<HttpResponseMessage> SendAsync(Uri url, CancellationToken ct, bool allowRedirects = true)
     {
         // Requests never include a YouTube session, app cookies or account token.
         for (var redirect = 0; redirect <= 5; redirect++)
@@ -401,6 +446,7 @@ public sealed class ToolchainUpdateService
             {
                 var location = response.Headers.Location;
                 response.Dispose();
+                if (!allowRedirects) throw new InvalidDataException("The FK_YT release check redirected unexpectedly.");
                 if (location is null || redirect == 5) throw new IOException("The official download redirected too many times.");
                 url = location.IsAbsoluteUri ? location : new Uri(url, location);
                 continue;

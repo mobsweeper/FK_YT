@@ -1,4 +1,4 @@
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:FkYouTube" xmlns:controls="clr-namespace:FkYouTube.Controls" xmlns:playback="clr-namespace:FkYouTube.Playback" x:Class="FkYouTube.MainWindow" Title="FK_YT" FontFamily="Segoe UI, Malgun Gothic, Yu Gothic UI, Meiryo" Icon="/Assets/fk-yt.ico" Width="1380" Height="900" MinWidth="1080" MinHeight="640" WindowStartupLocation="CenterScreen" PreviewKeyDown="Window_KeyDown" Closing="Window_Closing">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:FkYouTube" xmlns:controls="clr-namespace:FkYouTube.Controls" xmlns:playback="clr-namespace:FkYouTube.Playback" x:Class="FkYouTube.MainWindow" Title="FK_YT" UseLayoutRounding="True" SnapsToDevicePixels="True" FontFamily="Segoe UI, Malgun Gothic, Yu Gothic UI, Meiryo" Icon="/Assets/fk-yt.ico" Width="1380" Height="900" MinWidth="1080" MinHeight="640" WindowStartupLocation="CenterScreen" PreviewKeyDown="Window_KeyDown" Closing="Window_Closing">
   <Window.Resources>
     <Style x:Key="PlayerButtonStyle" TargetType="Button" BasedOn="{StaticResource QuietButton}">
       <Setter Property="Padding" Value="8,5"/>
@@ -11,6 +11,40 @@
       <Setter Property="Width" Value="32"/>
       <Setter Property="Height" Value="32"/>
       <Setter Property="Padding" Value="7"/>
+    </Style>
+    <Style x:Key="CopyLinkStyle" TargetType="Button" BasedOn="{StaticResource PlayerIconButtonStyle}">
+      <Style.Triggers>
+        <Trigger Property="Tag" Value="copied">
+          <Setter Property="Template">
+            <Setter.Value>
+              <ControlTemplate TargetType="Button">
+                <Border Background="{StaticResource SelectedBrush}" CornerRadius="8">
+                  <Path Data="M2,9 L7,14 17,3" Stroke="{StaticResource Accent}" StrokeThickness="2.25"
+                        StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+              </ControlTemplate>
+            </Setter.Value>
+          </Setter>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="PopoutCopyStyle" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Style.Triggers>
+        <Trigger Property="Tag" Value="copied">
+          <Setter Property="Background" Value="{StaticResource SelectedBrush}"/>
+          <Setter Property="ContentTemplate">
+            <Setter.Value>
+              <DataTemplate>
+                <Grid>
+                  <TextBlock Text="{Binding}" Visibility="Hidden"/>
+                  <Path Data="M2,9 L7,14 17,3" Stroke="{StaticResource Accent}" StrokeThickness="2"
+                        StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Grid>
+              </DataTemplate>
+            </Setter.Value>
+          </Setter>
+        </Trigger>
+      </Style.Triggers>
     </Style>
     <Style x:Key="PlayerComboBoxStyle" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
       <Setter Property="MinWidth" Value="70"/>
@@ -77,11 +111,37 @@
       </Style.Triggers>
     </Style>
     <Style x:Key="SidebarModeCheck" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
-      <Style.Triggers>
-        <DataTrigger Binding="{Binding IsCompactNavigation,RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-          <Setter Property="HorizontalAlignment" Value="Center"/>
-        </DataTrigger>
-      </Style.Triggers>
+      <Setter Property="MinHeight" Value="38"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <Border x:Name="Mode" Background="Transparent" CornerRadius="8" BorderThickness="1" BorderBrush="Transparent" Padding="8,5">
+              <DockPanel LastChildFill="True">
+                <Border x:Name="Switch" DockPanel.Dock="Right" CornerRadius="9" Width="28" Height="16" Background="#4A565F" Margin="4,0,0,0">
+                  <Ellipse x:Name="Knob" Width="10" Height="10" Margin="3,0" Fill="#EBEFF1" HorizontalAlignment="Left"/>
+                </Border>
+                <ContentPresenter x:Name="ModeContent" VerticalAlignment="Center"/>
+              </DockPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <DataTrigger Binding="{Binding IsCompactNavigation,RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                <Setter TargetName="Switch" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="ModeContent" Property="HorizontalAlignment" Value="Center"/>
+              </DataTrigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Mode" Property="Background" Value="{StaticResource HoverBrush}"/></Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Mode" Property="Background" Value="{StaticResource SelectedBrush}"/>
+                <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                <Setter TargetName="Switch" Property="Background" Value="{StaticResource Accent}"/>
+                <Setter TargetName="Knob" Property="Fill" Value="#103026"/>
+                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Mode" Property="BorderBrush" Value="{StaticResource Accent}"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Mode" Property="Opacity" Value=".5"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
     <Style x:Key="SidebarChannelSelector" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
       <Setter Property="MinWidth" Value="0"/>
@@ -102,6 +162,9 @@
               <TextBlock x:Name="SelectedChannelText" Margin="10,7,27,7" VerticalAlignment="Center"
                          IsHitTestVisible="False" TextTrimming="CharacterEllipsis"
                          Text="{Binding SelectedItem,RelativeSource={RelativeSource TemplatedParent}}"/>
+              <TextBlock x:Name="EmptyChannelText" Visibility="Collapsed" FontSize="12" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"
+                         IsHitTestVisible="False" VerticalAlignment="Center" Margin="10,0,25,0"
+                         Text="{local:Loc Ko='선택한 채널 없음', En='No channel selected', Ja='チャンネル未選択'}"/>
               <Path x:Name="ChannelSelectorIcon" Data="M2,4 H18 V16 H2 Z M7,7 L13,10 7,13 Z"
                     Width="18" Height="18" Stretch="Uniform" Stroke="{StaticResource TextBrush}"
                     StrokeThickness="1.6" StrokeLineJoin="Round" Margin="0,0,12,0" HorizontalAlignment="Center"
@@ -120,8 +183,12 @@
               </Popup>
             </Grid>
             <ControlTemplate.Triggers>
+              <Trigger Property="SelectedIndex" Value="-1">
+                <Setter TargetName="EmptyChannelText" Property="Visibility" Value="Visible"/>
+              </Trigger>
               <DataTrigger Binding="{Binding IsCompactNavigation,RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                 <Setter TargetName="SelectedChannelText" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="EmptyChannelText" Property="Visibility" Value="Collapsed"/>
                 <Setter TargetName="ChannelSelectorIcon" Property="Visibility" Value="Visible"/>
               </DataTrigger>
               <Trigger Property="IsMouseOver" Value="True">
@@ -134,7 +201,7 @@
                 <Setter TargetName="DropDownToggle" Property="BorderBrush" Value="{StaticResource Accent}"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Opacity" Value="0.45"/>
+                <Setter Property="Opacity" Value="0.8"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -188,55 +255,113 @@
       <Setter Property="Margin" Value="0,0,8,0"/>
       <Style.Triggers>
         <DataTrigger Binding="{Binding Selected}" Value="True">
-          <Setter Property="Background" Value="#445A8C"/>
+          <Setter Property="Background" Value="#255646"/>
           <Setter Property="FontWeight" Value="SemiBold"/>
         </DataTrigger>
       </Style.Triggers>
     </Style>
     <local:ThumbnailAspectConverter x:Key="ThumbnailAspectConverter"/>
     <local:QueuedVideoDetailConverter x:Key="QueuedVideoDetailConverter"/>
+    <local:IsFeedMatchConverter x:Key="IsFeedMatch"/>
+    <local:ThumbnailClipConverter x:Key="ThumbnailClip"/>
+    <Style x:Key="Picture" TargetType="Grid">
+      <Setter Property="Background" Value="#232A2F"/>
+      <Setter Property="Clip">
+        <Setter.Value>
+          <MultiBinding Converter="{StaticResource ThumbnailClip}" Mode="OneWay">
+            <Binding Path="ActualWidth" RelativeSource="{RelativeSource Self}"/>
+            <Binding Path="ActualHeight" RelativeSource="{RelativeSource Self}"/>
+          </MultiBinding>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <DataTemplate x:Key="ListeningView">
+      <Grid ClipToBounds="True">
+        <Grid.Background>
+          <LinearGradientBrush StartPoint="0,0.3" EndPoint="1,0.7">
+            <GradientStop Color="#173632" Offset="0"/>
+            <GradientStop Color="#142325" Offset="0.52"/>
+            <GradientStop Color="#12181D" Offset="1"/>
+          </LinearGradientBrush>
+        </Grid.Background>
+        <Viewbox Margin="18,12" Stretch="Uniform" MaxWidth="952" MaxHeight="405">
+          <Grid Width="740" Height="246">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="302"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Grid Width="270" Height="220" HorizontalAlignment="Left">
+              <Grid Width="208" Height="208" HorizontalAlignment="Right">
+                <Ellipse Fill="#111518" Stroke="#36494B" StrokeThickness="1"/>
+                <Ellipse Margin="5" Stroke="#2C3F40" StrokeThickness="1.1"/>
+                <Ellipse Margin="8" Stroke="#1D2D2F" StrokeThickness="1.1"/>
+                <Ellipse Margin="12" Stroke="#1D2D2F" StrokeThickness="1.1"/>
+                <Ellipse Margin="16" Stroke="#1D2D2F" StrokeThickness="1.1"/>
+                <Ellipse Margin="19" Stroke="#2C3F40" StrokeThickness="1.1"/>
+                <Ellipse Margin="23" Stroke="#1D2D2F" StrokeThickness="1.1"/>
+                <Ellipse Margin="27" Stroke="#1D2D2F" StrokeThickness="1.1"/>
+                <Ellipse Margin="30" Stroke="#1D2D2F" StrokeThickness="1.1"/>
+                <Ellipse Margin="34" Stroke="#2C3F40" StrokeThickness="1.1"/>
+                <Ellipse Margin="38" Stroke="#1D2D2F" StrokeThickness="1.1"/>
+                <Ellipse Margin="42" Stroke="#1D2D2F" StrokeThickness="1.1"/>
+                <Ellipse Margin="45" Stroke="#1D2D2F" StrokeThickness="1.1"/>
+                <Ellipse Margin="49" Stroke="#2C3F40" StrokeThickness="1.1"/>
+                <Ellipse Margin="53" Stroke="#1D2D2F" StrokeThickness="1.1"/>
+                <Ellipse Margin="56" Stroke="#1D2D2F" StrokeThickness="1.1"/>
+                <Ellipse Margin="60" Stroke="#1D2D2F" StrokeThickness="1.1"/>
+                <Ellipse Width="72" Height="72" Fill="#337F70"/>
+                <Ellipse Width="10" Height="10" Fill="#142423"/>
+              </Grid>
+              <Grid Width="212" Height="212" HorizontalAlignment="Left" Style="{StaticResource Picture}">
+                <Border Background="#284F49"/>
+                <Path Data="M4,18 V14 A10,10 0 0 1 24,14 V18 M4,16 H9 V24 H4 Z M19,16 H24 V24 H19 Z" Width="60" Height="60" Stretch="Uniform" Stroke="{StaticResource Accent}" StrokeThickness="3" StrokeLineJoin="Round"/>
+                <controls:ThumbnailImage Url="{Binding Thumbnail}" Stretch="UniformToFill"/>
+              </Grid>
+            </Grid>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal">
+                <Path Data="M1,7 V13 M5,3 V17 M9,1 V19 M13,5 V15 M17,8 V12" Stroke="{StaticResource Accent}" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeThickness="2.2" VerticalAlignment="Center"/>
+                <TextBlock Margin="10,0,0,0" Text="{local:Loc Ko='오디오 모드', En='Audio mode', Ja='音声モード'}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/>
+              </StackPanel>
+              <TextBlock Text="{Binding Title}" FontSize="26" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="108" FontWeight="SemiBold" Margin="0,12,0,9"/>
+              <TextBlock Text="{Binding Channel}" FontSize="17" TextTrimming="CharacterEllipsis" Foreground="#BDCFCB"/>
+            </StackPanel>
+          </Grid>
+        </Viewbox>
+      </Grid>
+    </DataTemplate>
   </Window.Resources>
-  <Grid x:Name="LayoutRoot" Background="{StaticResource Bg}" TextElement.FontFamily="Segoe UI, Malgun Gothic, Yu Gothic UI, Meiryo" TextElement.FontSize="14" TextElement.Foreground="#F0F2F8">
+  <Grid x:Name="LayoutRoot" Background="{StaticResource Bg}" TextElement.FontFamily="Segoe UI, Malgun Gothic, Yu Gothic UI, Meiryo" TextElement.FontSize="14" TextElement.Foreground="#F2F5F6">
     <Grid.ColumnDefinitions>
       <ColumnDefinition x:Name="SidebarColumn" Width="188"/>
       <ColumnDefinition Width="*"/>
     </Grid.ColumnDefinitions>
-    <Border x:Name="Sidebar" Background="#171A22" Padding="12,18,12,14">
+    <Border x:Name="Sidebar" Background="#16191D" Padding="12,16,12,12" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0">
       <DockPanel>
-        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,24">
-          <TextBlock Text="FK / YT" FontWeight="Bold" Foreground="{StaticResource TextBrush}" HorizontalAlignment="Center">
-            <TextBlock.Style>
-              <Style TargetType="TextBlock">
-                <Setter Property="FontSize" Value="22"/>
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding IsCompactNavigation,RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                    <Setter Property="FontSize" Value="14"/>
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </TextBlock.Style>
-          </TextBlock>
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,20" Orientation="Horizontal" HorizontalAlignment="Center" Height="38">
+          <Viewbox Width="33" Height="33">
+            <Canvas Width="36" Height="36">
+              <Path Data="M7,3 H27 Q34,3 34,10 V26 Q34,33 27,33 H7 Q2,33 2,27 V9 Q2,3 7,3" Fill="{StaticResource Accent}"/>
+              <Path Data="M13,10 Q12,10 12,12 V24 Q12,26 14,25 L26,19 Q28,18 26,17 L14,10 Z" Fill="#10201B"/>
+              <Path Data="M7,14 V22" Stroke="#10201B" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeThickness="2.3"/>
+            </Canvas>
+          </Viewbox>
+          <TextBlock Style="{StaticResource SidebarLabel}" FontSize="22" FontWeight="Bold" Margin="9,0,0,0" VerticalAlignment="Center"><Run Text="FK"/><Run Text=" / " Foreground="{StaticResource Accent}"/><Run Text="YT"/></TextBlock>
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom">
-          <CheckBox x:Name="AudioOnlyCheck" Checked="AudioOnly_Changed" Unchecked="AudioOnly_Changed" FontSize="13" Margin="0,8,0,8" ToolTip="{local:Loc Ko='다음 영상 또는 재생 화면을 나갔다 다시 열 때 적용됩니다. 라이브는 영상·음성으로 재생합니다. 전용 음원이 없으면 낮은 화질 스트림에서 소리만 재생하며, 이때 영상 데이터도 수신합니다.', En='Applies to the next video or when you leave playback and reopen it. Live streams play video and audio. If a separate audio stream is unavailable, playback uses sound from a low-resolution stream and also receives video data.', Ja='次の動画、または再生画面を離れて開き直したときに適用します。ライブは映像と音声を再生します。音声専用ストリームがない場合は低解像度ストリームの音声のみを再生し、映像データも受信します。'}" AutomationProperties.Name="{local:Loc Ko='오디오 모드', En='Audio mode', Ja='オーディオモード'}" AutomationProperties.HelpText="{Binding RelativeSource={RelativeSource Self},Path=ToolTip}">
-            <CheckBox.Style>
-              <Style TargetType="CheckBox" BasedOn="{StaticResource SidebarModeCheck}">
-                <Setter Property="HorizontalAlignment" Value="Left"/>
-              </Style>
-            </CheckBox.Style>
+          <Border Height="1" Background="{StaticResource BorderBrush}" Margin="3,6,3,8"/>
+          <CheckBox Style="{StaticResource SidebarModeCheck}" x:Name="AudioOnlyCheck" Checked="AudioOnly_Changed" Unchecked="AudioOnly_Changed" FontSize="13" Margin="0,1" ToolTip="{local:Loc Ko='다음 영상 또는 재생 화면을 나갔다 다시 열 때 적용됩니다. 라이브는 영상·음성으로 재생합니다. 전용 음원이 없으면 낮은 화질 스트림에서 소리만 재생하며, 이때 영상 데이터도 수신합니다.', En='Applies to the next video or when you leave playback and reopen it. Live streams play video and audio. If a separate audio stream is unavailable, playback uses sound from a low-resolution stream and also receives video data.', Ja='次の動画、または再生画面を離れて開き直したときに適用します。ライブは映像と音声を再生します。音声専用ストリームがない場合は低解像度ストリームの音声のみを再生し、映像データも受信します。'}" AutomationProperties.Name="{local:Loc Ko='오디오 모드', En='Audio mode', Ja='オーディオモード'}" AutomationProperties.HelpText="{Binding RelativeSource={RelativeSource Self},Path=ToolTip}">
             <StackPanel Orientation="Horizontal">
-              <Path Data="M2,12 L2,9 A8,8 0 0 1 18,9 L18,12 M2,10 L6,10 6,18 2,18 Z M14,10 L18,10 18,18 14,18 Z" Width="16" Height="16" Stretch="Uniform" Stroke="{StaticResource TextBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-              <TextBlock Style="{StaticResource SidebarLabel}" Text="{local:Loc Ko='오디오 모드', En='Audio mode', Ja='オーディオモード'}" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              <Path Data="M2,12 L2,9 A8,8 0 0 1 18,9 L18,12 M2,10 L6,10 6,18 2,18 Z M14,10 L18,10 18,18 14,18 Z" Width="16" Height="16" Stretch="Uniform" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=CheckBox}}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+              <TextBlock Style="{StaticResource SidebarLabel}" Foreground="{Binding Foreground,RelativeSource={RelativeSource AncestorType=CheckBox}}" Text="{local:Loc Ko='오디오 모드', En='Audio mode', Ja='オーディオモード'}" Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
           </CheckBox>
-          <CheckBox x:Name="IncognitoCheck" Style="{StaticResource SidebarModeCheck}" Checked="Incognito_Changed" Unchecked="Incognito_Changed" ToolTip="{local:Loc Ko='로그인 쿠키와 시청 기록·이어보기 저장을 사용하지 않습니다.', En='Do not use sign-in cookies or save watch history and playback positions.', Ja='ログイン Cookie を使用せず、視聴履歴と再生位置を保存しません。'}" Margin="0,8,0,8" FontSize="13" AutomationProperties.Name="{local:Loc Ko='시크릿 모드', En='Incognito mode', Ja='シークレット モード'}" AutomationProperties.HelpText="{Binding RelativeSource={RelativeSource Self},Path=ToolTip}">
+          <CheckBox x:Name="IncognitoCheck" Style="{StaticResource SidebarModeCheck}" Checked="Incognito_Changed" Unchecked="Incognito_Changed" ToolTip="{local:Loc Ko='로그인 쿠키와 시청 기록·이어보기 저장을 사용하지 않습니다.', En='Do not use sign-in cookies or save watch history and playback positions.', Ja='ログイン Cookie を使用せず、視聴履歴と再生位置を保存しません。'}" Margin="0,1" FontSize="13" AutomationProperties.Name="{local:Loc Ko='시크릿 모드', En='Incognito mode', Ja='シークレット モード'}" AutomationProperties.HelpText="{Binding RelativeSource={RelativeSource Self},Path=ToolTip}">
             <StackPanel Orientation="Horizontal">
-              <Path Data="M1,8 L8,8 9,15 3,15 Z M11,8 L19,8 17,15 11,15 Z M8,10 L12,10" Width="16" Height="16" Stretch="Uniform" Stroke="{StaticResource TextBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-              <TextBlock Style="{StaticResource SidebarLabel}" Text="{local:Loc Ko='시크릿 모드', En='Incognito mode', Ja='シークレット モード'}" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              <Path Data="M1,8 L8,8 9,15 3,15 Z M11,8 L19,8 17,15 11,15 Z M8,10 L12,10" Width="16" Height="16" Stretch="Uniform" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=CheckBox}}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+              <TextBlock Style="{StaticResource SidebarLabel}" Foreground="{Binding Foreground,RelativeSource={RelativeSource AncestorType=CheckBox}}" Text="{local:Loc Ko='시크릿 모드', En='Incognito mode', Ja='シークレット モード'}" Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
           </CheckBox>
+          <StackPanel x:Name="ChannelSwitcher">
           <TextBlock Style="{StaticResource SidebarLabel}" Text="{local:Loc Ko='YouTube 채널', En='YouTube channel', Ja='YouTube チャンネル'}"
-                     Foreground="{StaticResource Muted}" FontSize="11" Margin="0,4,0,0"/>
+                     Foreground="{StaticResource Muted}" FontSize="12" Margin="3,8,0,0"/>
           <ComboBox x:Name="ChannelCombo" Style="{StaticResource SidebarChannelSelector}" SelectionChanged="Channel_Changed"
                     MinHeight="32" Margin="0,6,0,6" ToolTipService.ShowOnDisabled="True" ToolTipService.ShowsToolTipOnKeyboardFocus="True"
                     AutomationProperties.Name="{local:Loc Ko='YouTube 채널', En='YouTube channel', Ja='YouTube チャンネル'}"
@@ -260,9 +385,10 @@
                   Content="{local:Loc Ko='채널 목록 갱신', En='Refresh channels', Ja='チャンネル一覧を更新'}" FontSize="12" Margin="0,0,0,4" Padding="8,7"
                   ToolTip="{Binding Content,RelativeSource={RelativeSource Self}}" ToolTipService.ShowOnDisabled="True"
                   ToolTipService.ShowsToolTipOnKeyboardFocus="True" AutomationProperties.Name="{Binding Content,RelativeSource={RelativeSource Self}}"/>
+          </StackPanel>
           <TextBlock x:Name="AccountLabel" Style="{StaticResource SidebarLabel}" Text="{local:Loc Ko='로그인 연결 안 됨', En='Not connected', Ja='ログイン未接続'}"
                      Foreground="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="32"/>
-          <Button x:Name="SidebarAccountButton" Click="OpenAccountSettings_Click" Style="{StaticResource SidebarNavigationButton}" Margin="0,10,0,0"
+          <Button x:Name="SidebarAccountButton" Click="OpenAccountSettings_Click" Style="{StaticResource SidebarNavigationButton}" Margin="0,6,0,0"
                   ToolTipService.ShowOnDisabled="True" ToolTipService.ShowsToolTipOnKeyboardFocus="True" AutomationProperties.HelpText="{Binding Text,ElementName=AccountLabel}"
                   AutomationProperties.Name="{local:Loc Ko='계정 · 채널', En='Account · Channel', Ja='アカウント・チャンネル'}">
             <Button.ToolTip>
@@ -283,8 +409,8 @@
             </Grid>
           </Button>
         </StackPanel>
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-          <StackPanel>
+        <ScrollViewer x:Name="NavigationViewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+          <StackPanel x:Name="NavigationItems">
             <Button x:Name="HomeButton" Tag="home" Click="Nav_Click" Margin="0,1,0,1" Style="{StaticResource SidebarNavigationButton}" ToolTip="{local:Loc Ko='홈 추천', En='Home', Ja='ホーム'}" AutomationProperties.Name="{local:Loc Ko='홈 추천', En='Home', Ja='ホーム'}">
               <Grid>
                 <Grid.ColumnDefinitions>
@@ -315,6 +441,7 @@
                 <TextBlock Style="{StaticResource SidebarLabel}" Text="{local:Loc Ko='구독', En='Subscriptions', Ja='登録チャンネル'}" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Grid.Column="1" Foreground="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}"/>
               </Grid>
             </Button>
+            <Border Height="1" Background="{StaticResource BorderBrush}" Margin="6,10"/>
             <Button Tag="playlists" Click="Nav_Click" Margin="0,1,0,1" Style="{StaticResource SidebarNavigationButton}" ToolTip="{local:Loc Ko='재생목록', En='Playlists', Ja='再生リスト'}" AutomationProperties.Name="{local:Loc Ko='재생목록', En='Playlists', Ja='再生リスト'}">
               <Grid>
                 <Grid.ColumnDefinitions>
@@ -345,6 +472,7 @@
                 <TextBlock Style="{StaticResource SidebarLabel}" Text="{local:Loc Ko='시청 기록', En='Watch history', Ja='視聴履歴'}" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Grid.Column="1" Foreground="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}"/>
               </Grid>
             </Button>
+            <Border Height="1" Background="{StaticResource BorderBrush}" Margin="6,10"/>
             <Button x:Name="SettingsButton" Tag="settings" Click="Nav_Click" Margin="0,1,0,1" Style="{StaticResource SidebarNavigationButton}" ToolTip="{local:Loc Ko='설정 · 로그인', En='Settings · Sign in', Ja='設定・ログイン'}" AutomationProperties.Name="{local:Loc Ko='설정 · 로그인', En='Settings · Sign in', Ja='設定・ログイン'}">
               <Grid>
                 <Grid.ColumnDefinitions>
@@ -371,13 +499,134 @@
           <ColumnDefinition Width="Auto"/>
           <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
-        <TextBox x:Name="SearchBox" ToolTip="{local:Loc Ko='검색어 또는 YouTube 영상·채널·재생목록 주소', En='Search or enter a YouTube video, channel or playlist URL', Ja='検索語または YouTube の動画・チャンネル・再生リストの URL'}" KeyDown="Search_KeyDown" VerticalContentAlignment="Center" AutomationProperties.Name="{local:Loc Ko='검색어 또는 YouTube 영상·채널·재생목록 주소', En='Search or enter a YouTube video, channel or playlist URL', Ja='検索語または YouTube の動画・チャンネル・再生リストの URL'}"/>
-        <Button Grid.Column="1" Click="Search_Click" Margin="10,0,8,0" ToolTip="{local:Loc Ko='검색 / 열기', En='Search / Open', Ja='検索 / 開く'}" AutomationProperties.Name="{local:Loc Ko='검색 / 열기', En='Search / Open', Ja='検索 / 開く'}" Style="{StaticResource PlayerIconButtonStyle}" Width="36" Height="36">
-          <Path Data="M2,8 A6,6 0 1 1 14,8 A6,6 0 1 1 2,8 M13,13 L19,19" Width="18" Height="18" Stretch="Uniform" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+        <Border CornerRadius="11" BorderThickness="1" Background="#1A1F24" Height="42" Margin="0,0,15,0">
+          <Border.Style>
+            <Style TargetType="Border">
+              <Setter Property="BorderBrush" Value="#343D44"/>
+              <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter Property="BorderBrush" Value="#5B6C77"/></Trigger>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{StaticResource Accent}"/></Trigger>
+              </Style.Triggers>
+            </Style>
+          </Border.Style>
+          <DockPanel LastChildFill="True">
+            <Button Click="Search_Click" DockPanel.Dock="Left" Margin="2" ToolTip="{local:Loc Ko='검색 / 열기', En='Search or open', Ja='検索・開く'}"
+                    AutomationProperties.Name="{Binding ToolTip,RelativeSource={RelativeSource Self}}" Style="{StaticResource PlayerIconButtonStyle}" Width="40" Height="36">
+              <Path Stroke="{StaticResource Muted}" StrokeThickness="1.8" Data="M15.5,15.5 L21,21 M17,10 A7,7 0 1 1 3,10 A7,7 0 1 1 17,10" Stretch="Uniform" Width="19" Height="19" StrokeEndLineCap="Round"/>
+            </Button>
+            <Button DockPanel.Dock="Right" Click="ClearSearch_Click" ToolTip="{local:Loc Ko='검색어 지우기', En='Clear search', Ja='検索をクリア'}" AutomationProperties.Name="{Binding ToolTip,RelativeSource={RelativeSource Self}}" Margin="0,0,4,0">
+              <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource PlayerIconButtonStyle}">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding Text,ElementName=SearchBox}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Button.Style>
+              <Path Data="M2,2 L14,14 M14,2 L2,14" Stroke="{StaticResource Muted}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+            </Button>
+            <Border DockPanel.Dock="Right" Margin="8,0,11,0" CornerRadius="5" VerticalAlignment="Center" Background="#2B3238" Padding="7,3">
+              <Border.Style>
+                <Style TargetType="Border">
+                  <Setter Property="Visibility" Value="Collapsed"/>
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding Text,ElementName=SearchBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Border.Style>
+              <TextBlock Text="Ctrl K" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Muted}"/>
+            </Border>
+            <Grid>
+              <TextBox x:Name="SearchBox" ToolTip="{local:Loc Ko='검색어 또는 YouTube 영상·채널·재생목록 주소', En='Search or paste a YouTube video, channel, or playlist URL', Ja='検索語または YouTube の動画・チャンネル・再生リストの URL'}" KeyDown="Search_KeyDown"
+                       Padding="0,5" BorderThickness="0" FontSize="15" Background="Transparent" VerticalContentAlignment="Center" AutomationProperties.Name="{Binding ToolTip,RelativeSource={RelativeSource Self}}"/>
+              <TextBlock Text="{Binding ToolTip,ElementName=SearchBox}" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Muted}" Margin="2,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="Visibility" Value="Hidden"/>
+                    <Style.Triggers><DataTrigger Binding="{Binding Text,ElementName=SearchBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+            </Grid>
+          </DockPanel>
+        </Border>
+        <Button x:Name="ShortcutsButton" Grid.Column="1" Click="Shortcuts_Click" ToolTip="{local:Loc Ko='키보드 단축키 (F1)', En='Keyboard shortcuts (F1)', Ja='キーボード ショートカット (F1)'}"
+                AutomationProperties.Name="{Binding ToolTip,RelativeSource={RelativeSource Self}}" Style="{StaticResource PlayerIconButtonStyle}" Width="38" Height="38">
+          <Path Data="M1,5 Q1,3 3,3 H21 Q23,3 23,5 V17 Q23,19 21,19 H3 Q1,19 1,17 Z M5,7 H6 M9,7 H10 M13,7 H14 M17,7 H18 M5,11 H6 M9,11 H10 M13,11 H14 M17,11 H18 M8,15 H16" Width="21" Height="18" Stretch="Uniform" Stroke="{StaticResource Muted}" StrokeThickness="1.55" StrokeLineJoin="Round"/>
         </Button>
         <Button Grid.Column="2" Click="Refresh_Click" Margin="0" ToolTip="{local:Loc Ko='새로고침', En='Refresh', Ja='更新'}" AutomationProperties.Name="{local:Loc Ko='새로고침', En='Refresh', Ja='更新'}" Style="{StaticResource PlayerIconButtonStyle}" Width="36" Height="36">
           <Path Data="M16,5 A8,8 0 1 0 18,12 M16,1 L16,6 11,6" Width="18" Height="18" Stretch="Uniform" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
         </Button>
+        <Popup x:Name="ShortcutsPopup" PlacementTarget="{Binding ElementName=ShortcutsButton}" Placement="Bottom"
+               HorizontalOffset="-280" VerticalOffset="8" AllowsTransparency="True" StaysOpen="False" PopupAnimation="None">
+          <Border Width="358" Background="{StaticResource Panel}" CornerRadius="12" Padding="20,16" BorderBrush="#414A52" BorderThickness="1">
+            <StackPanel>
+              <DockPanel Margin="0,0,0,12">
+                <Button DockPanel.Dock="Right" Content="×" FontSize="18" Height="28" Width="28" Padding="0" Style="{StaticResource QuietButton}" Click="Shortcuts_Click" AutomationProperties.Name="{local:Loc Ko='닫기', En='Close', Ja='閉じる'}"/>
+                <TextBlock Text="{local:Loc Ko='키보드 단축키', En='Keyboard shortcuts', Ja='キーボード ショートカット'}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              </DockPanel>
+              <DockPanel Margin="0,5">
+                <Border DockPanel.Dock="Right" Padding="8,4" CornerRadius="5" Background="{StaticResource Surface}">
+                  <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="Ctrl + K"/>
+                </Border>
+                <TextBlock Text="{local:Loc Ko='검색창으로 이동', En='Focus search', Ja='検索欄へ移動'}" FontSize="13" VerticalAlignment="Center"/>
+              </DockPanel>
+              <DockPanel Margin="0,5">
+                <Border DockPanel.Dock="Right" Padding="8,4" CornerRadius="5" Background="{StaticResource Surface}">
+                  <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="K / Space"/>
+                </Border>
+                <TextBlock Text="{local:Loc Ko='재생 · 일시정지', En='Play or pause', Ja='再生・一時停止'}" FontSize="13" VerticalAlignment="Center"/>
+              </DockPanel>
+              <DockPanel Margin="0,5">
+                <Border DockPanel.Dock="Right" Padding="8,4" CornerRadius="5" Background="{StaticResource Surface}">
+                  <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="← / →"/>
+                </Border>
+                <TextBlock Text="{local:Loc Ko='5초 이동', En='Seek 5 seconds', Ja='5 秒移動'}" FontSize="13" VerticalAlignment="Center"/>
+              </DockPanel>
+              <DockPanel Margin="0,5">
+                <Border DockPanel.Dock="Right" Padding="8,4" CornerRadius="5" Background="{StaticResource Surface}">
+                  <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="J / L"/>
+                </Border>
+                <TextBlock Text="{local:Loc Ko='10초 이동', En='Seek 10 seconds', Ja='10 秒移動'}" FontSize="13" VerticalAlignment="Center"/>
+              </DockPanel>
+              <DockPanel Margin="0,5">
+                <Border DockPanel.Dock="Right" Padding="8,4" CornerRadius="5" Background="{StaticResource Surface}">
+                  <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="↑ / ↓"/>
+                </Border>
+                <TextBlock Text="{local:Loc Ko='음량 조절', En='Adjust volume', Ja='音量を調整'}" FontSize="13" VerticalAlignment="Center"/>
+              </DockPanel>
+              <DockPanel Margin="0,5">
+                <Border DockPanel.Dock="Right" Padding="8,4" CornerRadius="5" Background="{StaticResource Surface}">
+                  <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="M"/>
+                </Border>
+                <TextBlock Text="{local:Loc Ko='음소거 전환', En='Mute or unmute', Ja='ミュート切り替え'}" FontSize="13" VerticalAlignment="Center"/>
+              </DockPanel>
+              <DockPanel Margin="0,5">
+                <Border DockPanel.Dock="Right" Padding="8,4" CornerRadius="5" Background="{StaticResource Surface}">
+                  <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="T / F"/>
+                </Border>
+                <TextBlock Text="{local:Loc Ko='영화관 · 전체화면', En='Theater or fullscreen', Ja='シアター・全画面'}" FontSize="13" VerticalAlignment="Center"/>
+              </DockPanel>
+              <DockPanel Margin="0,5">
+                <Border DockPanel.Dock="Right" Padding="8,4" CornerRadius="5" Background="{StaticResource Surface}">
+                  <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="Alt + ↑ / ↓"/>
+                </Border>
+                <TextBlock Text="{local:Loc Ko='추가한 대기열 순서 변경', En='Move a queued item', Ja='キュー内の動画を移動'}" FontSize="13" VerticalAlignment="Center"/>
+              </DockPanel>
+              <DockPanel Margin="0,5">
+                <Border DockPanel.Dock="Right" Padding="8,4" CornerRadius="5" Background="{StaticResource Surface}">
+                  <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="Ctrl + F"/>
+                </Border>
+                <TextBlock Text="{local:Loc Ko='목록에서 찾기', En='Find in list', Ja='一覧内検索'}" FontSize="13" VerticalAlignment="Center"/>
+              </DockPanel>
+              <DockPanel Margin="0,5">
+                <Border DockPanel.Dock="Right" Padding="8,4" CornerRadius="5" Background="{StaticResource Surface}">
+                  <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="Ctrl + Shift + C"/>
+                </Border>
+                <TextBlock Text="{local:Loc Ko='현재 시점 링크 복사', En='Copy link at current time', Ja='時刻つきリンクをコピー'}" FontSize="13" VerticalAlignment="Center"/>
+              </DockPanel>
+            </StackPanel>
+          </Border>
+        </Popup>
       </Grid>
       <Grid Grid.Row="1">
         <Grid x:Name="BrowsePanel">
@@ -387,20 +636,81 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
           </Grid.RowDefinitions>
-          <DockPanel Margin="0,0,0,10">
-            <Button x:Name="PlayListButton" Content="{local:Loc Ko='▶ 목록 재생', En='▶ Play list', Ja='▶ リストを再生'}" Click="PlayList_Click" DockPanel.Dock="Right" Visibility="Collapsed"/>
-            <TextBlock x:Name="PageTitle" Text="{local:Loc Ko='홈 추천', En='Home', Ja='ホーム'}" FontSize="24" FontWeight="SemiBold" DockPanel.Dock="Left"/>
-            <TextBlock x:Name="ItemCount" Text="" HorizontalAlignment="Right" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+          <DockPanel Margin="0,0,0,14">
+            <DockPanel.Style>
+              <Style TargetType="DockPanel">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Visibility,ElementName=WelcomePanel}" Value="Visible"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </DockPanel.Style>
+            <Border DockPanel.Dock="Right" CornerRadius="9" Background="#1B2024" Margin="12,0,0,0" Padding="3" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="FeedGridButton" Tag="grid" Click="FeedLayout_Click" ToolTip="{local:Loc Ko='격자 보기', En='Grid view', Ja='グリッド表示'}"
+                        AutomationProperties.Name="{Binding ToolTip,RelativeSource={RelativeSource Self}}" Style="{StaticResource PlayerIconButtonStyle}" Margin="0" Width="36" Height="30">
+                  <Path Data="M1,1 H7 V7 H1 Z M11,1 H17 V7 H11 Z M1,11 H7 V17 H1 Z M11,11 H17 V17 H11 Z" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" Width="16" Height="16" Stretch="Uniform"/>
+                </Button>
+                <Button x:Name="FeedListButton" Tag="list" Click="FeedLayout_Click" ToolTip="{local:Loc Ko='목록 보기', En='List view', Ja='リスト表示'}"
+                        AutomationProperties.Name="{Binding ToolTip,RelativeSource={RelativeSource Self}}" Style="{StaticResource PlayerIconButtonStyle}" Margin="0" Width="36" Height="30">
+                  <Path Data="M1,2 H3 M7,2 H18 M1,9 H3 M7,9 H18 M1,16 H3 M7,16 H18" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.65" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="17" Height="16" Stretch="Uniform"/>
+                </Button>
+              </StackPanel>
+            </Border>
+            <Button x:Name="FindInFeedButton" Click="FindInFeed_Click" DockPanel.Dock="Right"
+                    Style="{StaticResource PlayerIconButtonStyle}" Width="36" Height="36" Margin="12,0,0,0"
+                    ToolTip="{local:Loc Ko='이 목록에서 찾기 (Ctrl+F)', En='Find in this list (Ctrl+F)', Ja='この一覧内を検索 (Ctrl+F)'}"
+                    AutomationProperties.Name="{Binding ToolTip,RelativeSource={RelativeSource Self}}">
+              <Path Data="M1,2 H18 M1,8 H8 M1,14 H6 M18,15 A4,4 0 1 1 10,15 A4,4 0 1 1 18,15 M17,18 L21,22" Stretch="Uniform" Width="18" Height="18"
+                    Stroke="{StaticResource Muted}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+            </Button>
+            <Button x:Name="PlayListButton" Content="{local:Loc Ko='▶ 목록 재생', En='▶ Play list', Ja='▶ リストを再生'}" Click="PlayList_Click" DockPanel.Dock="Right" Visibility="Collapsed" Style="{StaticResource ActionButton}"/>
+            <TextBlock x:Name="ItemCount" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" VerticalAlignment="Center" FontSize="13"/>
+            <TextBlock x:Name="PageTitle" Text="{local:Loc Ko='홈 추천', En='Home', Ja='ホーム'}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
           </DockPanel>
           <StackPanel Grid.Row="1">
-            <Border x:Name="ChannelHeader" Background="#1B1E27" CornerRadius="8" Padding="15" Margin="0,0,0,14" Visibility="Collapsed">
+            <Border x:Name="FeedFindBar" Background="{StaticResource Panel}" BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="1" CornerRadius="9" Padding="9,5" Margin="0,0,0,12" Visibility="Collapsed">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" x:Name="CloseFeedFindButton" Click="CloseFeedFind_Click"
+                        ToolTip="{local:Loc Ko='목록에서 찾기 닫기 (Esc)', En='Close find (Esc)', Ja='一覧内検索を閉じる (Esc)'}" Style="{StaticResource PlayerIconButtonStyle}" Margin="5,0,0,0"
+                        AutomationProperties.Name="{Binding ToolTip,RelativeSource={RelativeSource Self}}">
+                  <Path Stroke="{StaticResource Muted}" StrokeThickness="1.8" Data="M2,2 L14,14 M14,2 L2,14" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                </Button>
+                <Button DockPanel.Dock="Right" x:Name="FeedFindNext" Click="MoveFeedFind_Click" Style="{StaticResource PlayerIconButtonStyle}"
+                        ToolTip="{local:Loc Ko='다음 결과 (Enter)', En='Next match (Enter)', Ja='次の結果 (Enter)'}"
+                        AutomationProperties.Name="{Binding ToolTip,RelativeSource={RelativeSource Self}}">
+                  <Path Stroke="{StaticResource TextBrush}" StrokeThickness="1.7" Data="M2,4 L9,11 16,4" StrokeLineJoin="Round" VerticalAlignment="Center"/>
+                </Button>
+                <Button DockPanel.Dock="Right" x:Name="FeedFindPrevious" Click="MoveFeedFind_Click" Style="{StaticResource PlayerIconButtonStyle}"
+                        ToolTip="{local:Loc Ko='이전 결과 (Shift+Enter)', En='Previous match (Shift+Enter)', Ja='前の結果 (Shift+Enter)'}"
+                        AutomationProperties.Name="{Binding ToolTip,RelativeSource={RelativeSource Self}}">
+                  <Path Stroke="{StaticResource TextBrush}" StrokeThickness="1.7" Data="M2,11 L9,4 16,11" StrokeLineJoin="Round" VerticalAlignment="Center"/>
+                </Button>
+                <TextBlock x:Name="FeedFindCount" DockPanel.Dock="Right" Foreground="{StaticResource Accent}" Margin="12,0" FontSize="13" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+                <TextBlock DockPanel.Dock="Left" Text="{local:Loc Ko='목록에서 찾기', En='Find in list', Ja='一覧内検索'}" FontWeight="SemiBold" FontSize="13" Margin="6,0,12,0" VerticalAlignment="Center"/>
+                <Grid>
+                  <TextBox x:Name="FeedFindBox" MaxLength="240" TextChanged="FeedFind_TextChanged" KeyDown="FeedFind_KeyDown" Padding="9,5"
+                           VerticalContentAlignment="Center" AutomationProperties.Name="{local:Loc Ko='불러온 제목 또는 채널에서 찾기', En='Find in loaded titles and channels', Ja='読み込み済みのタイトル・チャンネルを検索'}"/>
+                  <TextBlock Text="{local:Loc Ko='영상 제목 또는 채널명', En='Video title or channel', Ja='動画タイトルまたはチャンネル名'}"
+                             IsHitTestVisible="False" Margin="12,0" VerticalAlignment="Center" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Setter Property="Visibility" Value="Hidden"/>
+                        <Style.Triggers><DataTrigger Binding="{Binding Text,ElementName=FeedFindBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </Grid>
+              </DockPanel>
+            </Border>
+            <Border x:Name="ChannelHeader" Background="#181C20" CornerRadius="8" Padding="15" Margin="0,0,0,14" Visibility="Collapsed">
               <Grid>
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto"/>
                   <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <Grid Width="60" Height="60" Margin="0,0,15,0" VerticalAlignment="Top">
-                  <Ellipse Fill="#2A3040"/>
+                  <Ellipse Fill="#293238"/>
                   <TextBlock Text="◉" Foreground="{StaticResource Muted}" FontSize="28" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                   <controls:ThumbnailImage x:Name="ChannelHeaderAvatar" Stretch="UniformToFill">
                     <controls:ThumbnailImage.Clip>
@@ -465,7 +775,7 @@
                   </ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                      <Border Tag="{Binding}" Margin="0,0,16,24" Background="Transparent" CornerRadius="7" ToolTip="{local:Loc Ko='오른쪽 클릭: 다음 재생 / 대기열 추가 / 영상 링크 복사 / 추천 관리', En='Right-click: Play next / Add to queue / Copy link / Manage recommendations', Ja='右クリック: 次に再生・キューに追加・リンクをコピー・おすすめを管理'}">
+                      <Border x:Name="CardContainer" Tag="{Binding}" Margin="0,0,16,22" Background="Transparent" CornerRadius="11">
                         <Border.ContextMenu>
                           <ContextMenu DataContext="{Binding PlacementTarget.Tag,RelativeSource={RelativeSource Self}}" Opened="VideoQueueMenu_Opened">
                             <MenuItem Header="{local:Loc Ko='다음에 재생', En='Play next', Ja='次に再生'}" Tag="queue_next" Click="QueuePlayNext_Click"/>
@@ -488,55 +798,223 @@
                             <MenuItem Header="{local:Loc Ko='이 채널 추천 안 함', En='Do not recommend channel', Ja='チャンネルをおすすめに表示しない'}" Tag="dont_recommend_channel" IsEnabled="{Binding CanDontRecommendChannel}" Click="Recommendation_Click"/>
                           </ContextMenu>
                         </Border.ContextMenu>
-                        <StackPanel>
-                          <Button Click="Video_Click" Tag="{Binding}" Padding="0" Margin="0" Background="Transparent" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top">
-                            <StackPanel>
-                              <Grid Height="{Binding ActualWidth,RelativeSource={RelativeSource Self},Converter={StaticResource ThumbnailAspectConverter}}" Background="#232938">
-                                <controls:ThumbnailImage Url="{Binding Thumbnail}" Stretch="UniformToFill"/>
-                                <Border Background="#D0101115" CornerRadius="3" Padding="5,2" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="5">
-                                  <TextBlock Text="{local:LocValue Path=DurationText}" FontSize="11"/>
-                                </Border>
-                              </Grid>
-                              <TextBlock Text="{Binding Title}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Height="44" FontWeight="Medium" Margin="0,10,0,5" ToolTip="{Binding Title}"/>
-                            </StackPanel>
-                          </Button>
-                          <Button Click="Channel_Click" Tag="{Binding}" IsEnabled="{Binding CanOpenChannel}" Style="{StaticResource ChannelLinkButtonStyle}" Margin="0" Padding="0">
-                            <Grid>
-                              <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                              </Grid.ColumnDefinitions>
-                              <Grid Width="24" Height="24" Margin="0,0,7,0">
-                                <Ellipse Fill="#2A3040"/>
-                                <TextBlock Text="◉" Foreground="{StaticResource Muted}" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                <controls:ThumbnailImage Url="{Binding ChannelThumbnail}" Stretch="UniformToFill">
-                                  <controls:ThumbnailImage.Clip>
-                                    <EllipseGeometry Center="12,12" RadiusX="12" RadiusY="12"/>
-                                  </controls:ThumbnailImage.Clip>
-                                </controls:ThumbnailImage>
-                              </Grid>
-                              <TextBlock Grid.Column="1" Text="{local:LocValue Path=Channel, Converter={StaticResource ChannelNameConverter}}" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" FontSize="12" VerticalAlignment="Center"/>
+                        <Grid>
+                          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                          <Grid>
+                            <Button x:Name="CardButton" Click="Video_Click" Tag="{Binding}" Padding="0" Margin="0" Background="Transparent"
+                                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" AutomationProperties.Name="{Binding Title}">
+                              <DockPanel>
+                                <Grid x:Name="Artwork" DockPanel.Dock="Top" Style="{StaticResource Picture}" VerticalAlignment="Top"
+                                      Height="{Binding ActualWidth,RelativeSource={RelativeSource Self},Converter={StaticResource ThumbnailAspectConverter}}">
+                                  <Path Data="M3,3 H23 Q26,3 26,6 V18 Q26,21 23,21 H3 Q0,21 0,18 V6 Q0,3 3,3 Z M10,8 L17,12 10,16 Z" Stroke="#64727A" StrokeThickness="1.5" StrokeLineJoin="Round"
+                                        Width="39" Height="30" Stretch="Uniform"/>
+                                  <controls:ThumbnailImage Url="{Binding Thumbnail}" Stretch="UniformToFill"/>
+                                  <Border x:Name="TimeBadge" Background="#DA0A0B0D" CornerRadius="5" Padding="6,2" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="7">
+                                    <TextBlock x:Name="CardDuration" Text="{local:LocValue Path=CardBadge}" FontSize="12" FontWeight="SemiBold" Foreground="White"/>
+                                  </Border>
+                                  <Border Background="#B014181B" CornerRadius="4" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="7" Padding="6,3">
+                                    <Border.Style>
+                                      <Style TargetType="Border">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                          <DataTrigger Binding="{Binding MembersOnly}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                        </Style.Triggers>
+                                      </Style>
+                                    </Border.Style>
+                                    <TextBlock FontSize="11" FontWeight="SemiBold" Text="{local:Loc Ko='멤버십', En='Members', Ja='メンバー限定'}" Foreground="{StaticResource Accent}"/>
+                                  </Border>
+                                  <Border x:Name="ResumeLine" Background="#800A1518" Height="4" VerticalAlignment="Bottom">
+                                    <Border Background="{StaticResource Accent}" RenderTransformOrigin="0,0.5">
+                                      <Border.RenderTransform><ScaleTransform ScaleX="{Binding LocalProgress}"/></Border.RenderTransform>
+                                    </Border>
+                                  </Border>
+                                </Grid>
+                                <Grid x:Name="TitleArea" Margin="1,9,28,5">
+                                  <TextBlock x:Name="CardTitle" Text="{Binding Title}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                             FontSize="15" LineHeight="21" LineStackingStrategy="BlockLineHeight" Height="42" FontWeight="SemiBold"
+                                             VerticalAlignment="Top" ToolTip="{Binding Title}"/>
+                                </Grid>
+                              </DockPanel>
+                            </Button>
+                            <Button x:Name="CardMore" Click="CardActions_Click" Style="{StaticResource QuietButton}" HorizontalAlignment="Right"
+                                    VerticalAlignment="Bottom" Width="28" Height="32" Padding="0" Margin="0,0,0,17"
+                                    ToolTip="{local:Loc Ko='대기열 · 공유 · 추천 관리', En='Queue, share and recommendations', Ja='キュー・共有・おすすめの管理'}"
+                                    AutomationProperties.Name="{Binding ToolTip,RelativeSource={RelativeSource Self}}">
+                              <Path Data="M3,2 V2.2 M3,8 V8.2 M3,14 V14.2" StrokeThickness="3" Stroke="{StaticResource Muted}" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            </Button>
+                          </Grid>
+                          <Grid x:Name="Byline" Grid.Row="1" Margin="1,2,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Grid Width="30" Height="30" Margin="0,0,10,0" VerticalAlignment="Center">
+                              <Ellipse Fill="#2B353A"/>
+                              <TextBlock Text="{Binding ChannelInitial}" Foreground="#C3D9D5" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                              <controls:ThumbnailImage Url="{Binding ChannelThumbnail}" Stretch="UniformToFill">
+                                <controls:ThumbnailImage.Clip><EllipseGeometry Center="15,15" RadiusX="15" RadiusY="15"/></controls:ThumbnailImage.Clip>
+                              </controls:ThumbnailImage>
                             </Grid>
-                          </Button>
-                          <TextBlock Text="{local:LocValue Converter={StaticResource VideoCardDetailConverter}}" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" FontSize="12" Margin="0,4,0,0"/>
-                        </StackPanel>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                              <Grid>
+                                <Button x:Name="ChannelLink" Click="Channel_Click" Tag="{Binding}" Style="{StaticResource ChannelLinkButtonStyle}" Margin="0" Padding="0">
+                                  <TextBlock Text="{local:LocValue Path=Channel, Converter={StaticResource ChannelNameConverter}}" Foreground="#C4CDD2" FontSize="13" TextTrimming="CharacterEllipsis"/>
+                                </Button>
+                                <TextBlock x:Name="ChannelPlain" Visibility="Collapsed" Text="{local:LocValue Path=Channel, Converter={StaticResource ChannelNameConverter}}" Foreground="#C4CDD2" FontSize="13" TextTrimming="CharacterEllipsis"/>
+                              </Grid>
+                              <TextBlock x:Name="CardDetail" Text="{local:LocValue Converter={StaticResource VideoCardDetailConverter}}" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" FontSize="12" Margin="0,1,0,0"/>
+                            </StackPanel>
+                          </Grid>
+                          <Border x:Name="MatchRing" Grid.RowSpan="2" Visibility="Collapsed" IsHitTestVisible="False" CornerRadius="11" BorderThickness="2" BorderBrush="{StaticResource Accent}"/>
+                        </Grid>
                       </Border>
+                      <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding CanOpenChannel}" Value="False">
+                          <Setter TargetName="ChannelLink" Property="Visibility" Value="Collapsed"/>
+                          <Setter TargetName="ChannelPlain" Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding LocalProgress}" Value="0"><Setter TargetName="ResumeLine" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                        <DataTrigger Binding="{Binding Text,ElementName=CardDuration}" Value=""><Setter TargetName="TimeBadge" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                        <DataTrigger Binding="{Binding Text,ElementName=CardDetail}" Value=""><Setter TargetName="CardDetail" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                        <DataTrigger Binding="{Binding LiveStatus}" Value="is_live"><Setter TargetName="TimeBadge" Property="Background" Value="#BD2D44"/></DataTrigger>
+                        <DataTrigger Binding="{Binding FeedColumnCount,RelativeSource={RelativeSource AncestorType=Window}}" Value="1">
+                          <Setter TargetName="CardContainer" Property="Margin" Value="0,0,15,14"/>
+                          <Setter TargetName="CardContainer" Property="Background" Value="{StaticResource Panel}"/>
+                          <Setter TargetName="Artwork" Property="DockPanel.Dock" Value="Left"/>
+                          <Setter TargetName="Artwork" Property="Width" Value="208"/>
+                          <Setter TargetName="TitleArea" Property="Margin" Value="18,14,54,5"/>
+                          <Setter TargetName="CardTitle" Property="FontSize" Value="16"/>
+                          <Setter TargetName="Byline" Property="Grid.Row" Value="0"/>
+                          <Setter TargetName="Byline" Property="VerticalAlignment" Value="Bottom"/>
+                          <Setter TargetName="Byline" Property="Margin" Value="226,0,48,13"/>
+                          <Setter TargetName="CardMore" Property="Margin" Value="0,0,10,0"/>
+                          <Setter TargetName="CardMore" Property="VerticalAlignment" Value="Center"/>
+                        </DataTrigger>
+                        <DataTrigger Value="True">
+                          <DataTrigger.Binding>
+                            <MultiBinding Converter="{StaticResource IsFeedMatch}">
+                              <Binding/>
+                              <Binding Path="FoundFeedItem" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                            </MultiBinding>
+                          </DataTrigger.Binding>
+                          <Setter TargetName="CardContainer" Property="Background" Value="{StaticResource SelectedBrush}"/>
+                          <Setter TargetName="CardTitle" Property="Foreground" Value="{StaticResource Accent}"/>
+                          <Setter TargetName="MatchRing" Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                      </DataTemplate.Triggers>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
-          <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
-            <Button x:Name="MoreButton" Content="{local:Loc Ko='다음 목록 불러오기', En='Load more', Ja='さらに読み込む'}" Click="More_Click"/>
-            <TextBlock x:Name="FeedState" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+          <StackPanel Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="430" Margin="18,8" IsHitTestVisible="False">
+            <StackPanel.Style>
+              <Style TargetType="StackPanel">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding HasItems,ElementName=VideoList}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                  <DataTrigger Binding="{Binding Visibility,ElementName=WelcomePanel}" Value="Visible"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                  <DataTrigger Binding="{Binding Text,ElementName=FeedState}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </StackPanel.Style>
+            <Path HorizontalAlignment="Center" Margin="0,0,0,15" Data="M2,2 H31 Q35,2 35,6 V22 Q35,26 31,26 H5 Q1,26 1,22 V6 Q1,2 5,2 M7,32 H29 M15,9 L23,14 15,19 Z"
+                  Stroke="{StaticResource Accent}" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+            <TextBlock Text="{Binding Text,ElementName=FeedState}" Foreground="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" FontSize="15"/>
           </StackPanel>
-          <Border x:Name="WelcomePanel" Grid.Row="2" Background="#1B1E27" Padding="32" VerticalAlignment="Top" Margin="0,20,0,0" Visibility="Collapsed">
-            <StackPanel>
-              <TextBlock Text="{local:Loc Ko='나의 YouTube를 가볍게', En='Your YouTube, lightweight', Ja='あなたの YouTube を軽快に'}" FontSize="28" FontWeight="SemiBold"/>
-              <TextBlock Text="{local:Loc Ko='설정에서 Firefox 세션 또는 쿠키 파일을 연결하면 홈 추천과 구독 목록을 볼 수 있습니다.&#10;로그인 없이도 검색어·영상 주소로 시작할 수 있어요.', En='Connect a Firefox session or cookie file in Settings to see Home and subscriptions.&#10;You can also start with a search or video URL without signing in.', Ja='設定で Firefox セッションまたは Cookie ファイルを接続すると、ホームと登録チャンネルを表示できます。&#10;ログインせずに検索語や動画 URL から始めることもできます。'}" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,18,0,24"/>
-              <Button Content="{local:Loc Ko='로그인 연결 설정', En='Set up sign-in', Ja='ログイン接続を設定'}" Click="OpenAccountSettings_Click" HorizontalAlignment="Left"/>
-            </StackPanel>
+          <DockPanel Grid.Row="3" Margin="0,6,0,0" LastChildFill="True">
+            <Button x:Name="MoreButton" Content="{local:Loc Ko='다음 목록 불러오기', En='Load more', Ja='さらに読み込む'}" Click="More_Click" DockPanel.Dock="Right" Margin="12,0,0,0"/>
+            <TextBlock x:Name="FeedState" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{StaticResource Muted}">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding HasItems,ElementName=VideoList}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </DockPanel>
+          <Border x:Name="WelcomePanel" Grid.Row="2" Margin="0,0,0,18" Background="{StaticResource Bg}" Visibility="Collapsed">
+            <Grid VerticalAlignment="Center" Margin="18,0" MaxWidth="1000">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="1.18*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Center" Margin="16,0,8,0">
+                <StackPanel Orientation="Horizontal" Margin="1,0,0,16">
+                  <Path Data="M1,7 V11 M6,4 V14 M11,1 V17 M16,5 V13 M21,7 V11" Stroke="{StaticResource Accent}" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeThickness="2.2" VerticalAlignment="Center"/>
+                  <TextBlock Margin="10,0,0,0" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Accent}">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Setter Property="Text" Value="{local:Loc Ko='바로 시작하기', En='Quick start', Ja='クイックスタート'}"/>
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsChecked,ElementName=IncognitoCheck}" Value="True">
+                            <Setter Property="Text" Value="{local:Loc Ko='시크릿 모드', En='Incognito mode', Ja='シークレットモード'}"/>
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </StackPanel>
+                <TextBlock FontSize="35" FontWeight="Bold" TextWrapping="Wrap" LineHeight="47" LineStackingStrategy="BlockLineHeight" Text="{local:Loc Ko='무엇을 재생할까요?', En='What would you like to play?', Ja='何を再生しますか？'}"/>
+                <TextBlock TextWrapping="Wrap" FontSize="15" Foreground="#BAC6CA" Margin="1,16,0,28" LineHeight="24">
+                  <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                      <Setter Property="Text" Value="{local:Loc Ko='검색하거나 YouTube 링크를 붙여넣으세요.&#10;계정을 연결하면 내 구독 채널과 추천도 볼 수 있어요.', En='Search or paste a YouTube link. Sign in to see your subscriptions and recommendations here.', Ja='検索するか、YouTube のリンクを貼り付けてください。ログインすると登録チャンネルやおすすめも表示できます。'}"/>
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsChecked,ElementName=IncognitoCheck}" Value="True">
+                          <Setter Property="Text" Value="{local:Loc Ko='검색하거나 공개 동영상과 재생목록 링크를 붙여넣으세요.&#10;이 앱에서는 시청 기록과 이어보기 위치를 저장하지 않아요.', En='Find a video or paste a public playlist link. This app will not save your watch history or resume position.', Ja='動画を検索するか、公開再生リストのリンクを貼り付けてください。アプリに履歴と再開位置は保存されません。'}"/>
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </TextBlock.Style>
+                </TextBlock>
+                <WrapPanel>
+                  <Button Click="FocusSearch_Click" Style="{StaticResource ActionButton}" Margin="0,0,10,6" MinHeight="42">
+                    <StackPanel Orientation="Horizontal">
+                      <Path Stroke="#0B241E" StrokeThickness="2" Data="M15.5,15.5 L21,21 M17,10 A7,7 0 1 1 3,10 A7,7 0 1 1 17,10" Stretch="Uniform" Width="17" Height="17" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                      <TextBlock Text="{local:Loc Ko='검색하기', En='Search', Ja='検索する'}" Foreground="#0B241E" FontWeight="SemiBold"/>
+                    </StackPanel>
+                  </Button>
+                  <Button Content="{local:Loc Ko='계정 연결', En='Connect account', Ja='アカウントを接続'}" Click="OpenAccountSettings_Click" MinHeight="42" Padding="18,9" Margin="0,0,0,6">
+                    <Button.Style>
+                      <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsChecked,ElementName=IncognitoCheck}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </Button.Style>
+                  </Button>
+                </WrapPanel>
+              </StackPanel>
+              <Viewbox Grid.Column="1" MaxHeight="364" Stretch="Uniform" IsHitTestVisible="False">
+                <Canvas Width="450" Height="342" ClipToBounds="True">
+                  <Canvas.Background>
+                    <RadialGradientBrush>
+                      <GradientStop Color="#1C3935" Offset="0"/><GradientStop Color="#000F1114" Offset="1"/>
+                    </RadialGradientBrush>
+                  </Canvas.Background>
+                  <Path Stroke="#304A48" StrokeThickness="1" Data="M23,190 C45,62 366,5 421,140 C463,260 101,351 30,229"/>
+                  <Grid Canvas.Left="99" Canvas.Top="50" RenderTransformOrigin=".50,.50">
+                    <Grid.RenderTransform><RotateTransform Angle="11"/></Grid.RenderTransform>
+                    <Border Width="275" Height="184" CornerRadius="19" Background="#192C2D" BorderBrush="#38625C" BorderThickness="1.2"/>
+                  </Grid>
+                  <Grid Canvas.Left="71" Canvas.Top="76" RenderTransformOrigin=".5,.5">
+                    <Grid.RenderTransform><RotateTransform Angle="-7"/></Grid.RenderTransform>
+                    <Border Width="300" Height="196" CornerRadius="20" BorderBrush="#48776C" BorderThickness="1.15">
+                      <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#35675D" Offset="0"/><GradientStop Color="#1D3333" Offset=".65"/><GradientStop Color="#1A262B" Offset="1"/>
+                      </LinearGradientBrush></Border.Background>
+                      <Canvas>
+                        <Path Data="M0,122 Q40,85 100,128 Q162,183 227,125 Q255,106 298,88 V171 Q298,194 276,194 H21 Q0,194 0,171 Z" Fill="#244440"/>
+                        <Path Data="M0,149 Q55,105 120,141 Q167,177 240,145 Q275,130 298,116 V171 Q298,194 276,194 H21 Q0,194 0,171 Z" Fill="#162B2B"/>
+                        <Ellipse Width="84" Height="84" Canvas.Left="108" Canvas.Top="47" Fill="{StaticResource Accent}"/>
+                        <Path Data="M139,72 Q139,68 143,70 L171,87 Q175,89 171,92 L143,109 Q139,111 139,107 Z" Fill="#0D2824"/>
+                        <Path Data="M23,171 H275" Stroke="#45665F" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        <Path Data="M23,171 H104" Stroke="{StaticResource Accent}" StrokeThickness="4" StrokeStartLineCap="Round"/>
+                        <Ellipse Width="11" Height="11" Fill="{StaticResource Accent}" Canvas.Left="98" Canvas.Top="165.5"/>
+                      </Canvas>
+                    </Border>
+                  </Grid>
+                  <Ellipse Width="8" Height="8" Canvas.Left="64" Canvas.Top="90" Fill="#74E5BD"/>
+                  <Path Data="M381,212 V232 M371,222 H391" Stroke="#7CB6A9" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                </Canvas>
+              </Viewbox>
+            </Grid>
           </Border>
         </Grid>
         <Grid x:Name="PlayerPanel" Visibility="Collapsed">
@@ -545,7 +1023,11 @@
             <RowDefinition Height="*"/>
           </Grid.RowDefinitions>
           <DockPanel x:Name="PlayerHeading" Margin="0,0,0,10">
-            <Button Content="{local:Loc Ko='← 목록으로', En='← Back to list', Ja='← 一覧に戻る'}" Click="Back_Click" DockPanel.Dock="Left" Style="{StaticResource QuietButton}" Padding="0,5,8,5"/>
+            <Button Click="Back_Click" DockPanel.Dock="Left" Style="{StaticResource PlayerIconButtonStyle}" Margin="0,0,7,0"
+                    ToolTip="{local:Loc Ko='목록으로', En='Back to list', Ja='一覧に戻る'}" AutomationProperties.Name="{Binding ToolTip,RelativeSource={RelativeSource Self}}">
+              <Path Data="M10,2 L2,10 10,18 M3,10 H20" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}"
+                    StrokeThickness="1.7" Stretch="Uniform" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+            </Button>
             <Button x:Name="ShowSidePanelButton" Click="ShowSidePanel_Click" DockPanel.Dock="Right" Visibility="Collapsed" Margin="8,0,0,0" Style="{StaticResource PlayerIconButtonStyle}" ToolTip="{local:Loc Ko='추천 · 댓글 패널 펼치기', En='Show recommendations and comments', Ja='おすすめ・コメント パネルを表示'}" AutomationProperties.Name="{local:Loc Ko='추천 및 댓글 패널 펼치기', En='Show recommendations and comments panel', Ja='おすすめとコメントのパネルを表示'}">
               <Path Data="M13,2 L5,10 13,18 M18,2 L18,18" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" Stretch="Uniform"/>
             </Button>
@@ -553,9 +1035,19 @@
               <Path Data="M2,8 L10,2 18,8 M2,13 L18,13 M5,18 L5,10 M10,18 L10,13 M15,18 L15,10" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" Stretch="Uniform"/>
             </Button>
             <TextBlock x:Name="LiveState" DockPanel.Dock="Right" Visibility="Collapsed" Foreground="{StaticResource Accent}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="180" Margin="8,0,0,0"/>
+            <Button x:Name="PlayingTitleButton" Click="PlayingTitle_Click" Style="{StaticResource QuietButton}"
+                    HorizontalAlignment="Left" HorizontalContentAlignment="Stretch" Padding="8,4" MinHeight="32"
+                    ToolTip="{local:Loc Ko='영상 설명 보기 / 닫기', En='Show / hide video description', Ja='動画の説明を表示 / 閉じる'}"
+                    AutomationProperties.Name="{Binding Text,ElementName=PlayingTitle}" AutomationProperties.HelpText="{Binding ToolTip,RelativeSource={RelativeSource Self}}">
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock x:Name="PlayingTitle" TextWrapping="NoWrap" VerticalAlignment="Center" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                <Path Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" Data="M1,1 L6,6 11,1" Stroke="{StaticResource Muted}" StrokeThickness="1.6" StrokeLineJoin="Round"/>
+              </Grid>
+            </Button>
           </DockPanel>
           <Popup x:Name="DescriptionPopup" PlacementTarget="{Binding ElementName=PlayingTitleButton}" Placement="Bottom" StaysOpen="True" AllowsTransparency="True">
-            <Border Width="620" MaxWidth="620" MaxHeight="420" Background="#242936" BorderBrush="#465169" BorderThickness="1" CornerRadius="8" Padding="16">
+            <Border Width="620" MaxWidth="620" MaxHeight="420" Background="{StaticResource Panel}" BorderBrush="{StaticResource ControlBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="16">
               <Grid>
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto"/>
@@ -563,10 +1055,13 @@
                 </Grid.RowDefinitions>
                 <DockPanel Margin="0,0,0,12">
                   <Button x:Name="DescriptionCloseButton" Content="{local:Loc Ko='닫기 ×', En='Close ×', Ja='閉じる ×'}" Click="DescriptionClose_Click" DockPanel.Dock="Right" Margin="12,0,0,0" Padding="9,5"/>
-                  <TextBlock Text="{local:Loc Ko='영상 설명', En='Video description', Ja='動画の説明'}" Foreground="#F0F2F8" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                  <StackPanel>
+                    <TextBlock Text="{local:Loc Ko='영상 설명', En='Video description', Ja='動画の説明'}" Foreground="{StaticResource Accent}" FontSize="12" FontWeight="SemiBold"/>
+                    <TextBlock Text="{Binding ElementName=PlayingTitle,Path=Text}" Margin="0,5,0,0" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  </StackPanel>
                 </DockPanel>
                 <ScrollViewer x:Name="DescriptionScroll" Grid.Row="1" MaxHeight="340" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                  <TextBox x:Name="DescriptionText" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" Background="Transparent" Foreground="#F0F2F8" BorderThickness="0" Padding="0" Margin="0" FontSize="13" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled" Text="{local:Loc Ko='설명을 불러오는 중입니다…', En='Loading description…', Ja='説明を読み込み中…'}"/>
+                  <TextBox x:Name="DescriptionText" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" Background="Transparent" Foreground="#F2F5F6" BorderThickness="0" Padding="0" Margin="0" FontSize="13" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled" Text="{local:Loc Ko='설명을 불러오는 중입니다…', En='Loading description…', Ja='説明を読み込み中…'}"/>
                 </ScrollViewer>
               </Grid>
             </Border>
@@ -588,18 +1083,19 @@
               <Border x:Name="VideoSurface" Background="Black" MinHeight="160" PreviewMouseLeftButtonDown="VideoSurface_Down">
                 <playback:MpvHost x:Name="VideoHost"/>
               </Border>
-              <Border x:Name="PlaybackControlsTray" Grid.Row="1" ClipToBounds="True">
+              <ContentControl x:Name="AudioStage" ContentTemplate="{StaticResource ListeningView}" Visibility="Collapsed" Focusable="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" PreviewMouseLeftButtonDown="VideoSurface_Down"/>
+              <Border x:Name="PlaybackControlsTray" Grid.Row="1" ClipToBounds="True" Background="{StaticResource Panel}" CornerRadius="0,0,10,10" Padding="11,0,11,4">
                 <StackPanel x:Name="PlaybackControlsContent" Margin="0,0,0,4">
                   <StackPanel.Resources>
                     <Style TargetType="Button" BasedOn="{StaticResource PlayerButtonStyle}"/>
                     <Style TargetType="ComboBox" BasedOn="{StaticResource PlayerComboBoxStyle}"/>
                   </StackPanel.Resources>
-                  <Slider x:Name="SeekSlider" Minimum="0" Maximum="1" IsEnabled="False" IsMoveToPointEnabled="True" SmallChange="5" LargeChange="30" Margin="0,10,0,6" LostMouseCapture="Seek_LostCapture" PreviewKeyDown="SeekSlider_KeyDown" AutomationProperties.Name="{local:Loc Ko='재생 위치', En='Playback position', Ja='再生位置'}"/>
+                  <Slider x:Name="SeekSlider" Minimum="0" Maximum="1" IsEnabled="False" IsMoveToPointEnabled="True" SmallChange="5" LargeChange="30" Margin="0,5,0,3" LostMouseCapture="Seek_LostCapture" PreviewKeyDown="SeekSlider_KeyDown" AutomationProperties.Name="{local:Loc Ko='재생 위치', En='Playback position', Ja='再生位置'}"/>
                   <WrapPanel VerticalAlignment="Center">
                     <Button x:Name="PreviousVideoButton" Click="PreviousVideo_Click" IsEnabled="False" ToolTip="{local:Loc Ko='이전 영상', En='Previous video', Ja='前の動画'}" AutomationProperties.Name="{local:Loc Ko='이전 영상', En='Previous video', Ja='前の動画'}" Style="{StaticResource PlayerIconButtonStyle}">
                       <Path Data="M4,3 L4,17 M16,3 L7,10 16,17 Z" Width="18" Height="18" Stretch="Uniform" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
                     </Button>
-                    <Button x:Name="PlayPauseButton" Click="Pause_Click" ToolTip="{local:Loc Ko='재생 / 일시정지', En='Play / Pause', Ja='再生 / 一時停止'}" AutomationProperties.Name="{local:Loc Ko='재생 / 일시정지', En='Play / Pause', Ja='再生 / 一時停止'}" Style="{StaticResource PlayerIconButtonStyle}" Background="{StaticResource SelectedBrush}" Foreground="{StaticResource Accent}" Width="38">
+                    <Button x:Name="PlayPauseButton" Click="Pause_Click" ToolTip="{local:Loc Ko='재생 / 일시정지', En='Play / Pause', Ja='再生 / 一時停止'}" AutomationProperties.Name="{local:Loc Ko='재생 / 일시정지', En='Play / Pause', Ja='再生 / 一時停止'}" Style="{StaticResource PlayerIconButtonStyle}" Background="{StaticResource Accent}" Foreground="#0B241E" Width="40" Height="34">
                       <Path Data="M5,3 L8,3 8,17 5,17 Z M12,3 L15,3 15,17 12,17 Z" Width="18" Height="18" Stretch="Uniform" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" x:Name="PlayPauseIcon" Fill="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}"/>
                     </Button>
                     <Button x:Name="NextVideoButton" Click="NextVideo_Click" IsEnabled="False" ToolTip="{local:Loc Ko='다음 영상', En='Next video', Ja='次の動画'}" AutomationProperties.Name="{local:Loc Ko='다음 영상', En='Next video', Ja='次の動画'}" Style="{StaticResource PlayerIconButtonStyle}">
@@ -609,8 +1105,30 @@
                     <Button Content="{local:Loc Ko='+5초', En='+5s', Ja='+5秒'}" Click="SeekForward_Click"/>
                     <TextBlock x:Name="TimeLabel" Text="0:00 / 0:00" VerticalAlignment="Center" Margin="3,0,10,0" FontSize="12"/>
                     <Button x:Name="LiveEdgeButton" Content="● LIVE" Click="LiveEdge_Click" Visibility="Collapsed" ToolTip="{local:Loc Ko='실시간 지점으로 이동', En='Go to live edge', Ja='ライブ位置へ移動'}" AutomationProperties.Name="{local:Loc Ko='실시간 지점으로 이동', En='Go to live edge', Ja='ライブ位置へ移動'}"/>
-                    <TextBlock Text="" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" FontSize="14" AutomationProperties.Name="{local:Loc Ko='음량', En='Volume', Ja='音量'}"/>
-                    <Slider x:Name="VolumeSlider" IsMoveToPointEnabled="True" controls:VolumeTrackDrag.Enabled="True" Minimum="0" Maximum="100" Value="70" Width="70" VerticalAlignment="Center" ValueChanged="Volume_Changed" Margin="6,0,10,0" AutomationProperties.Name="{local:Loc Ko='음량', En='Volume', Ja='音量'}"/>
+                    <Button x:Name="MuteButton" Click="Mute_Click" Margin="0" Width="30" Height="30"
+                            AutomationProperties.Name="{Binding ToolTip,RelativeSource={RelativeSource Self}}">
+                      <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource PlayerIconButtonStyle}">
+                          <Setter Property="ToolTip" Value="{local:Loc Ko='음소거 (M)', En='Mute (M)', Ja='ミュート (M)'}"/>
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding Value,ElementName=VolumeSlider}" Value="0">
+                              <Setter Property="ToolTip" Value="{local:Loc Ko='음소거 해제 (M)', En='Unmute (M)', Ja='ミュートを解除 (M)'}"/>
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </Button.Style>
+                      <Path Width="17" Height="17" StrokeThickness="1.7" Stretch="Uniform" Stroke="{StaticResource TextBrush}" StrokeLineJoin="Round" StrokeEndLineCap="Round">
+                        <Path.Style>
+                          <Style TargetType="Path">
+                            <Setter Property="Data" Value="M2,8 H6 L11,4 V20 L6,16 H2 Z M15,8 Q19,12 15,16 M18,5 Q25,12 18,19"/>
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding Value,ElementName=VolumeSlider}" Value="0"><Setter Property="Data" Value="M2,8 H6 L11,4 V20 L6,16 H2 Z M15,9 L21,15 M21,9 L15,15"/></DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </Path.Style>
+                      </Path>
+                    </Button>
+                    <Slider x:Name="VolumeSlider" IsMoveToPointEnabled="True" controls:VolumeTrackDrag.Enabled="True" Minimum="0" Maximum="100" Value="70" Width="70" VerticalAlignment="Center" ValueChanged="Volume_Changed" Margin="1,0,8,0" AutomationProperties.Name="{local:Loc Ko='음량', En='Volume', Ja='音量'}"/>
                     <Button x:Name="FullscreenButton" Click="Fullscreen_Click" Style="{StaticResource PlayerIconButtonStyle}" ToolTip="{local:Loc Ko='전체화면 (F)', En='Fullscreen (F)', Ja='全画面 (F)'}" AutomationProperties.Name="{local:Loc Ko='전체화면', En='Fullscreen', Ja='全画面'}">
                       <Path x:Name="FullscreenIcon" Data="M1,7 L1,1 7,1 M13,1 L19,1 19,7 M19,13 L19,19 13,19 M7,19 L1,19 1,13" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" Stretch="Uniform"/>
                     </Button>
@@ -650,15 +1168,36 @@
                     </ComboBox>
                     <Button ToolTipService.ShowOnDisabled="True" x:Name="SubtitleButton" Content="{local:Loc Ko='자막 ▾', En='Subtitles ▾', Ja='字幕 ▾'}" Click="Subtitles_Click" ToolTip="{local:Loc Ko='자막 목록에서 언어를 선택하거나 자막을 끕니다.', En='Choose a subtitle language or turn subtitles off.', Ja='字幕の言語を選択するか、字幕をオフにします。'}"/>
                     <Button x:Name="PopoutLaunchButton" Content="{local:Loc Ko='팝아웃', En='Pop out', Ja='別ウィンドウ'}" Click="Popout_Click"/>
-                    <Button x:Name="ShareButton" Click="Share_Click" ToolTip="{local:Loc Ko='공유 · 영상 주소 복사', En='Share · Copy video URL', Ja='共有・動画 URL をコピー'}" AutomationProperties.Name="{local:Loc Ko='공유 · 영상 주소 복사', En='Share · Copy video URL', Ja='共有・動画 URL をコピー'}" Style="{StaticResource PlayerIconButtonStyle}">
+                    <Button x:Name="ShareButton" Click="Share_Click" ToolTip="{local:Loc Ko='공유 · 영상 주소 복사', En='Share · Copy video URL', Ja='共有・動画 URL をコピー'}" AutomationProperties.Name="{local:Loc Ko='공유 · 영상 주소 복사', En='Share · Copy video URL', Ja='共有・動画 URL をコピー'}" Style="{StaticResource CopyLinkStyle}">
                       <Path Data="M7,7 L14,3 M7,12 L14,17 M2,9 A3,3 0 1 0 8,9 A3,3 0 1 0 2,9 M13,3 A2,2 0 1 0 17,3 A2,2 0 1 0 13,3 M13,17 A2,2 0 1 0 17,17 A2,2 0 1 0 13,17" Width="18" Height="18" Stretch="Uniform" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                    </Button>
+                    <Button x:Name="TimestampButton" IsEnabled="False" Click="Timestamp_Click" Style="{StaticResource CopyLinkStyle}"
+                            ToolTipService.ShowOnDisabled="True"
+                            ToolTip="{local:Loc Ko='현재 시점 링크 복사 · 일반 영상 재생 중 (Ctrl+Shift+C)', En='Copy a link to the current time · non-live playback (Ctrl+Shift+C)', Ja='現在の時刻のリンクをコピー・通常動画の再生中 (Ctrl+Shift+C)'}"
+                            AutomationProperties.Name="{Binding ToolTip,RelativeSource={RelativeSource Self}}">
+                      <Path Data="M20,11 A9,9 0 1 1 2,11 A9,9 0 1 1 20,11 M11,5.5 V11 L15,13.5"
+                            Width="18" Height="18" Stretch="Uniform" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6"
+                            StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
                     </Button>
                     <Button x:Name="DownloadButton" Click="Download_Click" ToolTip="{local:Loc Ko='선택 화질 이하로 영상·음성을 MKV 파일에 저장', En='Save video and audio as MKV at or below the selected quality', Ja='選択した画質以下で映像と音声を MKV に保存'}" AutomationProperties.Name="{local:Loc Ko='선택 화질 이하로 영상·음성을 MKV 파일에 저장', En='Save video and audio as MKV at or below the selected quality', Ja='選択した画質以下で映像と音声を MKV に保存'}" Style="{StaticResource PlayerIconButtonStyle}">
                       <Path Data="M10,1 L10,13 M5,8 L10,13 15,8 M2,14 L2,19 18,19 18,14" Width="18" Height="18" Stretch="Uniform" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
                     </Button>
                     <CheckBox x:Name="AutoPlayCheck" Content="{local:Loc Ko='자동재생', En='Autoplay', Ja='自動再生'}" Checked="AutoPlay_Changed" Unchecked="AutoPlay_Changed" VerticalAlignment="Center" Margin="6,0,0,0" FontSize="12"/>
                   </WrapPanel>
-                  <WrapPanel Margin="0,7,0,0">
+                  <WrapPanel Margin="0,5,0,0">
+                    <WrapPanel.Style>
+                      <Style TargetType="WrapPanel">
+                        <Style.Triggers>
+                          <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                              <Condition Binding="{Binding Text,ElementName=QualityState}" Value=""/>
+                              <Condition Binding="{Binding Text,ElementName=DecoderLabel}" Value=""/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                          </MultiDataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </WrapPanel.Style>
                     <TextBlock x:Name="QualityState" MaxWidth="450" TextTrimming="CharacterEllipsis" Text="{local:Loc Ko='화질 조회 대기', En='Quality not loaded', Ja='画質の取得待ち'}" VerticalAlignment="Center" FontSize="11" Foreground="{StaticResource Muted}" Margin="0,0,12,0" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
                     <TextBlock x:Name="DecoderLabel" Margin="0,0,12,0" Foreground="{StaticResource Muted}" VerticalAlignment="Center" FontSize="11" MaxWidth="450" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
                   </WrapPanel>
@@ -676,9 +1215,6 @@
                 </Grid>
               </Border>
               <StackPanel Grid.Row="3">
-                <Button x:Name="PlayingTitleButton" Click="PlayingTitle_Click" Background="Transparent" Padding="0,4" Margin="0,8,0,4" HorizontalContentAlignment="Stretch" ToolTip="{local:Loc Ko='영상 설명 보기 / 닫기', En='Show / hide video description', Ja='動画の説明を表示 / 閉じる'}">
-                  <TextBlock x:Name="PlayingTitle" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="18" FontWeight="SemiBold" MaxHeight="56" TextTrimming="CharacterEllipsis"/>
-                </Button>
                 <WrapPanel Grid.Row="3">
                   <StackPanel x:Name="PlayingChannelPanel" Margin="0,6,8,0" VerticalAlignment="Center">
                     <Button x:Name="PlayingChannelButton" Click="Channel_Click" IsEnabled="False" Style="{StaticResource ChannelLinkButtonStyle}" HorizontalAlignment="Left" MaxWidth="220">
@@ -688,7 +1224,7 @@
                           <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <Grid Width="32" Height="32" Margin="0,0,7,0">
-                          <Ellipse Fill="#2A3040"/>
+                          <Ellipse Fill="#293238"/>
                           <TextBlock Text="◉" Foreground="{StaticResource Muted}" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                           <controls:ThumbnailImage x:Name="PlayingChannelAvatar" Stretch="UniformToFill">
                             <controls:ThumbnailImage.Clip>
@@ -758,7 +1294,7 @@
                 </WrapPanel>
               </StackPanel>
             </Grid>
-            <Border x:Name="CommentsPanel" Grid.Column="1" Background="Transparent" Padding="14,0,0,0" Margin="18,0,0,0" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1,0,0,0">
+            <Border x:Name="CommentsPanel" Grid.Column="1" Background="{StaticResource Panel}" Padding="10,10,8,8" Margin="14,0,0,0" CornerRadius="12" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
               <Grid>
                 <Grid.Resources>
                   <DataTemplate x:Key="SideVideoTemplate">
@@ -767,6 +1303,8 @@
                         <ContextMenu DataContext="{Binding PlacementTarget.Tag,RelativeSource={RelativeSource Self}}" Opened="VideoQueueMenu_Opened">
                           <MenuItem Header="{local:Loc Ko='다음에 재생', En='Play next', Ja='次に再生'}" Tag="queue_next" Click="QueuePlayNext_Click"/>
                           <MenuItem Header="{local:Loc Ko='대기열 끝에 추가', En='Add to queue', Ja='キューの最後に追加'}" Tag="queue_append" Click="QueueAppend_Click"/>
+                        <MenuItem Header="{local:Loc Ko='위로 이동', En='Move up', Ja='上へ移動'}" InputGestureText="Alt+↑" Tag="queue_up" Click="QueueMoveUp_Click"/>
+                        <MenuItem Header="{local:Loc Ko='아래로 이동', En='Move down', Ja='下へ移動'}" InputGestureText="Alt+↓" Tag="queue_down" Click="QueueMoveDown_Click"/>
                           <MenuItem Header="{local:Loc Ko='이 대기열에서 제거', En='Remove from this queue', Ja='このキューから削除'}" Tag="queue_remove" Click="QueueRemove_Click"/>
                           <Separator/>
                           <MenuItem Header="{local:Loc Ko='영상 링크 복사', En='Copy video link', Ja='動画リンクをコピー'}" Click="CardShare_Click"/>
@@ -776,16 +1314,16 @@
                         <Button Tag="{Binding}" Click="SideVideo_Click" Padding="0" Margin="0" Background="Transparent" HorizontalContentAlignment="Stretch">
                           <Grid>
                             <Grid.ColumnDefinitions>
-                              <ColumnDefinition Width="104"/>
+                              <ColumnDefinition Width="98"/>
                               <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <Grid Height="64" VerticalAlignment="Top">
+                            <Grid Height="55" Style="{StaticResource Picture}" VerticalAlignment="Top">
                               <controls:ThumbnailImage Url="{Binding Thumbnail}" Stretch="UniformToFill"/>
-                              <Border Background="#D0101115" HorizontalAlignment="Right" VerticalAlignment="Bottom" Padding="3,1">
-                                <TextBlock Text="{local:LocValue Path=DurationText}" FontSize="10"/>
+                              <Border Background="#DC090A0D" HorizontalAlignment="Right" VerticalAlignment="Bottom" Padding="4,1" Margin="3" CornerRadius="4">
+                                <TextBlock Text="{local:LocValue Path=CardBadge}" FontSize="10"/>
                               </Border>
                             </Grid>
-                            <TextBlock Grid.Column="1" Text="{Binding Title}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="60" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Top" ToolTip="{Binding Title}"/>
+                            <TextBlock Grid.Column="1" Text="{Binding Title}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="56" FontWeight="SemiBold" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Top" ToolTip="{Binding Title}"/>
                           </Grid>
                         </Button>
                         <TextBlock Text="{local:LocValue Converter={StaticResource QueuedVideoDetailConverter}}" TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource Accent}" Margin="4,4,4,0">
@@ -797,22 +1335,22 @@
                             </Style>
                           </TextBlock.Style>
                         </TextBlock>
-                        <Button Tag="{Binding}" Click="Channel_Click" IsEnabled="{Binding CanOpenChannel}" Style="{StaticResource ChannelLinkButtonStyle}" Margin="5,3,5,4">
+                        <Button Tag="{Binding}" Click="Channel_Click" IsEnabled="{Binding CanOpenChannel}" Style="{StaticResource ChannelLinkButtonStyle}" Margin="0,2,3,0">
                           <Grid>
                             <Grid.ColumnDefinitions>
                               <ColumnDefinition Width="Auto"/>
                               <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <Grid Width="18" Height="18" Margin="0,0,6,0">
-                              <Ellipse Fill="#2A3040"/>
-                              <TextBlock Text="◉" Foreground="{StaticResource Muted}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                              <Ellipse Fill="#293238"/>
+                              <TextBlock Text="{Binding ChannelInitial}" Foreground="{StaticResource Muted}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                               <controls:ThumbnailImage Url="{Binding ChannelThumbnail}" Stretch="UniformToFill">
                                 <controls:ThumbnailImage.Clip>
                                   <EllipseGeometry Center="9,9" RadiusX="9" RadiusY="9"/>
                                 </controls:ThumbnailImage.Clip>
                               </controls:ThumbnailImage>
                             </Grid>
-                            <TextBlock Grid.Column="1" Text="{local:LocValue Path=Channel, Converter={StaticResource ChannelNameConverter}}" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Muted}" FontSize="11" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Text="{local:LocValue Path=Channel, Converter={StaticResource ChannelNameConverter}}" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center"/>
                           </Grid>
                         </Button>
                       </StackPanel>
@@ -831,6 +1369,7 @@
                         <Style TargetType="ListBoxItem">
                           <Setter Property="Padding" Value="0"/>
                           <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                          <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter/></ControlTemplate></Setter.Value></Setter>
                           <Setter Property="Focusable" Value="False"/>
                         </Style>
                       </Setter.Value>
@@ -890,10 +1429,21 @@
                   </Grid.RowDefinitions>
                   <StackPanel>
                     <TextBlock x:Name="NextState" Text="{local:Loc Ko='다음 재생할 영상 · 우클릭으로 순서 지정 / 제거', En='Up next · Right-click to queue or remove', Ja='次の動画・右クリックで追加・削除'}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Muted}" Margin="0,0,0,8"/>
-                    <Button x:Name="ClearCustomQueueButton" Content="{local:Loc Ko='직접 추가한 대기열 비우기', En='Clear your queued videos', Ja='追加したキューを空にする'}" Click="ClearCustomQueue_Click" Visibility="Collapsed" Style="{StaticResource QuietButton}" FontSize="11" HorizontalAlignment="Left" Margin="0,0,0,5"/>
+                    <WrapPanel>
+                      <Button x:Name="UndoQueueRemoveButton" Content="{local:Loc Ko='제거 취소', En='Undo remove', Ja='削除を取り消す'}" Click="UndoQueueRemove_Click" Visibility="Collapsed" Style="{StaticResource QuietButton}" Background="{StaticResource SelectedBrush}" Foreground="{StaticResource Accent}" FontSize="12" Padding="9,6" Margin="0,0,4,6"/>
+                      <Button x:Name="ClearCustomQueueButton" Content="{local:Loc Ko='추가한 목록 비우기', En='Clear added items', Ja='追加分をクリア'}" Click="ClearCustomQueue_Click" Visibility="Collapsed" Style="{StaticResource QuietButton}" FontSize="12" Padding="8,6" Margin="0,0,0,6"/>
+                    </WrapPanel>
                   </StackPanel>
-                  <TextBlock x:Name="PrefetchState" Grid.Row="1" FontSize="11" Foreground="{StaticResource Accent}" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                  <ListBox x:Name="NextList" Grid.Row="2" Style="{StaticResource SideListStyle}" Padding="0"/>
+                  <TextBlock x:Name="PrefetchState" Grid.Row="1" FontSize="11" Foreground="{StaticResource Accent}" TextWrapping="Wrap" Margin="0,0,0,8">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                        <Style.Triggers>
+                          <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                  <ListBox x:Name="NextList" PreviewKeyDown="NextList_PreviewKeyDown" Grid.Row="2" Style="{StaticResource SideListStyle}" Padding="0"/>
                 </Grid>
                 <Grid x:Name="RelatedBody" Grid.Row="1" Visibility="Collapsed">
                   <Grid.RowDefinitions>
@@ -918,9 +1468,16 @@
                   </DockPanel>
                   <TextBlock x:Name="CommentState" Grid.Row="1" Text="{local:Loc Ko='댓글 보기를 누르면 불러옵니다.', En='Open Comments to load them.', Ja='コメントを開くと読み込みます。'}" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,12,0,10"/>
                   <ListBox x:Name="CommentsList" Grid.Row="2" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" Padding="0">
+                    <ListBox.ItemContainerStyle>
+                      <Style TargetType="ListBoxItem">
+                        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+                          <Border Padding="5,10" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1"><ContentPresenter/></Border>
+                        </ControlTemplate></Setter.Value></Setter>
+                      </Style>
+                    </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                       <DataTemplate>
-                        <StackPanel Margin="0,0,0,18">
+                        <StackPanel Margin="0,0,0,3">
                           <TextBlock Text="{Binding Author}" Foreground="{StaticResource Accent}" FontWeight="SemiBold"/>
                           <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,6,0,5"/>
                           <TextBlock Text="{local:LocValue Path=Likes, Ko='좋아요 {0}', En='Likes: {0}', Ja='高評価 {0}'}" FontSize="11" Foreground="{StaticResource Muted}"/>
@@ -944,7 +1501,7 @@
           </StackPanel>
           <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="164"/>
+              <ColumnDefinition Width="184"/>
               <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
             <StackPanel Margin="0,0,20,0">
@@ -962,62 +1519,92 @@
               </RadioButton>
             </StackPanel>
             <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,12,0" x:Name="SettingsScroll">
-              <Grid MaxWidth="760" HorizontalAlignment="Left">
+              <Grid MaxWidth="848" HorizontalAlignment="Stretch">
                 <StackPanel Visibility="Collapsed" Margin="0,0,0,16" x:Name="SettingsPlaybackSection">
                   <TextBlock Text="{local:Loc Ko='재생 · 화면', En='Playback · Display', Ja='再生・画面'}" Style="{StaticResource SectionHeading}" Margin="0,0,0,18"/>
-                  <TextBlock Text="{local:Loc Ko='표시 언어', En='Display language', Ja='表示言語'}" Foreground="{StaticResource Muted}" FontSize="14" Margin="0,0,0,4"/>
-                  <ComboBox x:Name="UiLanguageCombo" SelectionChanged="UiLanguage_Changed" Margin="0,6,0,0" FontSize="13" ToolTip="{local:Loc Ko='앱 화면의 언어만 변경합니다.', En='Change the app display language only.', Ja='アプリの表示言語のみ変更します。'}" AutomationProperties.Name="{local:Loc Ko='표시 언어', En='Display language', Ja='表示言語'}" Width="220" HorizontalAlignment="Left">
-                    <ComboBoxItem Content="English" Tag="en"/>
-                    <ComboBoxItem Content="한국어" Tag="ko"/>
-                    <ComboBoxItem Content="日本語" Tag="ja"/>
-                  </ComboBox>
-                  <TextBlock Text="{local:Loc Ko='표시 언어는 계정의 지역 설정에 영향을 주지 않습니다.', En='Display language does not change the account region.', Ja='表示言語はアカウントの地域設定に影響しません。'}" Foreground="{StaticResource Muted}" TextWrapping="Wrap" FontSize="12" Margin="0,10,0,10"/>
-                  <TextBlock Text="{local:Loc Ko='목록 표시', En='List display', Ja='一覧の表示'}" FontSize="18" FontWeight="SemiBold" Margin="0,24,0,0"/>
-                  <CheckBox x:Name="HideMembersCheck" Checked="HideMembers_Changed" Unchecked="HideMembers_Changed">
-                    <TextBlock Text="{local:Loc Ko='멤버십 전용 영상 숨기기', En='Hide members-only videos', Ja='メンバー限定動画を隠す'}" TextWrapping="Wrap"/>
-                  </CheckBox>
-                  <TextBlock Text="{local:Loc Ko='YouTube가 목록에서 멤버십 전용으로 표시한 영상을 거릅니다. 표시 정보가 없는 영상은 재생할 때 확인될 수 있습니다.', En='Filter videos marked as members-only in YouTube lists. Videos without that label may only be identified during playback.', Ja='YouTube の一覧でメンバー限定と表示された動画を除外します。表示情報がない動画は再生時に判明する場合があります。'}" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
-                  <TextBlock Text="{local:Loc Ko='재생목록 주소', En='Playlist URL', Ja='再生リスト URL'}" FontSize="18" FontWeight="SemiBold" Margin="0,24,0,10"/>
-                  <TextBlock Text="{local:Loc Ko='계정의 재생목록 목록을 가져오지 못하는 경우 특정 재생목록 주소로 바로 열 수 있습니다.', En='Open a playlist URL directly if the account playlist list cannot be loaded.', Ja='アカウントの再生リスト一覧を取得できない場合は、再生リスト URL を直接開けます。'}" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                  <DockPanel>
-                    <Button Content="{local:Loc Ko='저장 / 열기', En='Save / Open', Ja='保存 / 開く'}" Click="PlaylistUrl_Click" DockPanel.Dock="Right" Margin="8,0,0,0"/>
-                    <TextBox x:Name="PlaylistUrlBox" MinWidth="220"/>
-                  </DockPanel>
+                  <Border Style="{StaticResource PreferenceCard}">
+                    <StackPanel>
+                      <TextBlock Text="{local:Loc Ko='표시 언어', En='Display language', Ja='表示言語'}" Foreground="{StaticResource Muted}" FontSize="14" Margin="0,0,0,4"/>
+                      <ComboBox x:Name="UiLanguageCombo" SelectionChanged="UiLanguage_Changed" Margin="0,6,0,0" FontSize="13" ToolTip="{local:Loc Ko='앱 화면의 언어만 변경합니다.', En='Change the app display language only.', Ja='アプリの表示言語のみ変更します。'}" AutomationProperties.Name="{local:Loc Ko='표시 언어', En='Display language', Ja='表示言語'}" Width="220" HorizontalAlignment="Left">
+                        <ComboBoxItem Content="English" Tag="en"/>
+                        <ComboBoxItem Content="한국어" Tag="ko"/>
+                        <ComboBoxItem Content="日本語" Tag="ja"/>
+                      </ComboBox>
+                      <TextBlock Text="{local:Loc Ko='표시 언어는 계정의 지역 설정에 영향을 주지 않습니다.', En='Display language does not change the account region.', Ja='表示言語はアカウントの地域設定に影響しません。'}" Foreground="{StaticResource Muted}" TextWrapping="Wrap" FontSize="12" Margin="0,10,0,10"/>
+                      <CheckBox x:Name="AudioNormalizationCheck" Checked="AudioNormalization_Changed" Unchecked="AudioNormalization_Changed" Margin="0,18,0,0"
+                                ToolTip="{local:Loc Ko='영상마다 다른 소리 크기를 자동으로 조절합니다. 재생 중인 팝아웃에도 바로 적용됩니다.', En='Automatically balance loudness between videos. Changes also apply immediately to a playing popout.', Ja='動画ごとの音量差を自動で調整します。再生中の別ウィンドウにもすぐに適用されます。'}"
+                                AutomationProperties.Name="{local:Loc Ko='영상 간 음량 균일화', En='Normalize volume between videos', Ja='動画間の音量を均一化'}"
+                                AutomationProperties.HelpText="{Binding RelativeSource={RelativeSource Self},Path=ToolTip}">
+                        <TextBlock Text="{local:Loc Ko='영상 간 음량 균일화', En='Normalize volume between videos', Ja='動画間の音量を均一化'}" TextWrapping="Wrap"/>
+                      </CheckBox>
+                    </StackPanel>
+                  </Border>
+                  <Border Style="{StaticResource PreferenceCard}">
+                    <StackPanel>
+                      <TextBlock Text="{local:Loc Ko='목록 표시', En='List display', Ja='一覧の表示'}" FontSize="18" FontWeight="SemiBold"/>
+                      <CheckBox x:Name="HideMembersCheck" Checked="HideMembers_Changed" Unchecked="HideMembers_Changed">
+                        <TextBlock Text="{local:Loc Ko='멤버십 전용 영상 숨기기', En='Hide members-only videos', Ja='メンバー限定動画を隠す'}" TextWrapping="Wrap"/>
+                      </CheckBox>
+                      <TextBlock Text="{local:Loc Ko='YouTube가 목록에서 멤버십 전용으로 표시한 영상을 거릅니다. 표시 정보가 없는 영상은 재생할 때 확인될 수 있습니다.', En='Filter videos marked as members-only in YouTube lists. Videos without that label may only be identified during playback.', Ja='YouTube の一覧でメンバー限定と表示された動画を除外します。表示情報がない動画は再生時に判明する場合があります。'}" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Style="{StaticResource PreferenceCard}">
+                    <StackPanel>
+                      <TextBlock Text="{local:Loc Ko='재생목록 주소', En='Playlist URL', Ja='再生リスト URL'}" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                      <TextBlock Text="{local:Loc Ko='계정의 재생목록 목록을 가져오지 못하는 경우 특정 재생목록 주소로 바로 열 수 있습니다.', En='Open a playlist URL directly if the account playlist list cannot be loaded.', Ja='アカウントの再生リスト一覧を取得できない場合は、再生リスト URL を直接開けます。'}" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                      <DockPanel>
+                        <Button Content="{local:Loc Ko='저장 / 열기', En='Save / Open', Ja='保存 / 開く'}" Click="PlaylistUrl_Click" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+                        <TextBox x:Name="PlaylistUrlBox" MinWidth="220"/>
+                      </DockPanel>
+                    </StackPanel>
+                  </Border>
                 </StackPanel>
                 <StackPanel Visibility="Visible" Margin="0,0,0,16" x:Name="SettingsAccountSection">
                   <TextBlock Text="{local:Loc Ko='계정 · 채널', En='Account · Channel', Ja='アカウント・チャンネル'}" Style="{StaticResource SectionHeading}" Margin="0,0,0,18"/>
-                  <TextBlock Text="{local:Loc Ko='Firefox 프로필', En='Firefox profile', Ja='Firefox プロファイル'}" FontSize="18" FontWeight="SemiBold"/>
-                  <TextBlock Text="{local:Loc Ko='프로필을 선택하고 실제 Firefox에서 YouTube에 로그인한 뒤 연결하세요.', En='Select a profile, sign in to YouTube in Firefox, then connect.', Ja='プロファイルを選び、Firefox で YouTube にログインしてから接続してください。'}" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,12"/>
-                  <DockPanel>
-                    <Button Content="{local:Loc Ko='프로필 폴더 선택', En='Choose profile folder', Ja='プロファイル フォルダーを選択'}" Click="BrowseProfile_Click" DockPanel.Dock="Right" Margin="8,0,0,0"/>
-                    <ComboBox x:Name="ProfileCombo" MinWidth="220"/>
-                  </DockPanel>
-                  <WrapPanel Margin="0,12,0,24">
-                    <Button Content="{local:Loc Ko='브라우저에서 로그인', En='Sign in with browser', Ja='ブラウザーでログイン'}" Click="OpenLogin_Click"/>
-                    <Button x:Name="ConnectFirefoxButton" Content="{local:Loc Ko='Firefox 세션 연결 / 갱신', En='Connect / Refresh Firefox session', Ja='Firefox セッションを接続 / 更新'}" Click="ConnectFirefox_Click"/>
-                  </WrapPanel>
-                  <TextBlock Text="{local:Loc Ko='쿠키 파일 가져오기', En='Import cookie file', Ja='Cookie ファイルを読み込む'}" FontSize="18" FontWeight="SemiBold"/>
-                  <TextBlock Text="{local:Loc Ko='YouTube의 Netscape cookies.txt 파일을 가져옵니다. 원본 파일은 수정하지 않으며 앱 복사본은 이 Windows 계정으로 암호화합니다.', En='Import a YouTube Netscape cookies.txt file. The original stays unchanged; the app copy is encrypted for this Windows account.', Ja='YouTube の Netscape cookies.txt ファイルを読み込みます。元のファイルは変更せず、アプリ用のコピーをこの Windows アカウントで暗号化します。'}" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,12"/>
-                  <WrapPanel>
-                    <Button x:Name="ImportCookiesButton" Content="{local:Loc Ko='cookies.txt 선택', En='Choose cookies.txt', Ja='cookies.txt を選択'}" Click="ImportCookies_Click"/>
-                    <Button Content="{local:Loc Ko='연결 해제', En='Disconnect', Ja='接続を解除'}" Click="Disconnect_Click"/>
-                  </WrapPanel>
-                  <CheckBox x:Name="DifferentAccountCheck">
-                    <TextBlock Text="{local:Loc Ko='다른 계정으로 연결 — 기존 로컬 기록과 분리', En='Connect another account · Keep local history separate', Ja='別のアカウントに接続・既存のローカル履歴と分離'}" TextWrapping="Wrap"/>
-                  </CheckBox>
-                  <TextBlock x:Name="SessionState" TextWrapping="Wrap" Foreground="{StaticResource Accent}" Margin="0,14,0,22"/>
+                  <Border Style="{StaticResource PreferenceCard}">
+                    <StackPanel>
+                      <TextBlock Text="{local:Loc Ko='Firefox 프로필', En='Firefox profile', Ja='Firefox プロファイル'}" FontSize="18" FontWeight="SemiBold"/>
+                      <TextBlock Text="{local:Loc Ko='프로필을 선택하고 실제 Firefox에서 YouTube에 로그인한 뒤 연결하세요.', En='Select a profile, sign in to YouTube in Firefox, then connect.', Ja='プロファイルを選び、Firefox で YouTube にログインしてから接続してください。'}" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,12"/>
+                      <DockPanel>
+                        <Button Content="{local:Loc Ko='프로필 폴더 선택', En='Choose profile folder', Ja='プロファイル フォルダーを選択'}" Click="BrowseProfile_Click" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+                        <ComboBox x:Name="ProfileCombo" MinWidth="220"/>
+                      </DockPanel>
+                      <WrapPanel Margin="0,12,0,0">
+                        <Button Content="{local:Loc Ko='브라우저에서 로그인', En='Sign in with browser', Ja='ブラウザーでログイン'}" Click="OpenLogin_Click"/>
+                        <Button x:Name="ConnectFirefoxButton" Style="{StaticResource ActionButton}" Content="{local:Loc Ko='Firefox 세션 연결 / 갱신', En='Connect / Refresh Firefox session', Ja='Firefox セッションを接続 / 更新'}" Click="ConnectFirefox_Click"/>
+                      </WrapPanel>
+                    </StackPanel>
+                  </Border>
+                  <Border Style="{StaticResource PreferenceCard}">
+                    <StackPanel>
+                      <TextBlock Text="{local:Loc Ko='쿠키 파일 가져오기', En='Import cookie file', Ja='Cookie ファイルを読み込む'}" FontSize="18" FontWeight="SemiBold"/>
+                      <TextBlock Text="{local:Loc Ko='YouTube의 Netscape cookies.txt 파일을 가져옵니다. 원본 파일은 수정하지 않으며 앱 복사본은 이 Windows 계정으로 암호화합니다.', En='Import a YouTube Netscape cookies.txt file. The original stays unchanged; the app copy is encrypted for this Windows account.', Ja='YouTube の Netscape cookies.txt ファイルを読み込みます。元のファイルは変更せず、アプリ用のコピーをこの Windows アカウントで暗号化します。'}" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,12"/>
+                      <WrapPanel>
+                        <Button x:Name="ImportCookiesButton" Content="{local:Loc Ko='cookies.txt 선택', En='Choose cookies.txt', Ja='cookies.txt を選択'}" Click="ImportCookies_Click"/>
+                        <Button Content="{local:Loc Ko='연결 해제', En='Disconnect', Ja='接続を解除'}" Click="Disconnect_Click"/>
+                      </WrapPanel>
+                      <CheckBox x:Name="DifferentAccountCheck">
+                        <TextBlock Text="{local:Loc Ko='다른 계정으로 연결 — 기존 로컬 기록과 분리', En='Connect another account · Keep local history separate', Ja='別のアカウントに接続・既存のローカル履歴と分離'}" TextWrapping="Wrap"/>
+                      </CheckBox>
+                      <TextBlock x:Name="SessionState" TextWrapping="Wrap" Foreground="{StaticResource Accent}" Margin="0,14,0,22"/>
+                    </StackPanel>
+                  </Border>
                 </StackPanel>
                 <StackPanel Visibility="Collapsed" Margin="0,0,0,16" x:Name="SettingsPrivacySection">
                   <TextBlock Text="{local:Loc Ko='기록 · 개인정보', En='History · Privacy', Ja='履歴・プライバシー'}" Style="{StaticResource SectionHeading}" Margin="0,0,0,18"/>
-                  <CheckBox x:Name="HistorySyncCheck" Checked="SyncSetting_Changed" Unchecked="SyncSetting_Changed">
-                    <TextBlock Text="{local:Loc Ko='YouTube 계정에 시청 기록 전송', En='Send watch history to my YouTube account', Ja='YouTube アカウントに再生履歴を送信'}" TextWrapping="Wrap"/>
-                  </CheckBox>
-                  <TextBlock Text="{local:Loc Ko='기본은 꺼짐입니다. 끄면 이 앱에서 본 영상이 YouTube 시청 기록에 전송되지 않지만, 일반 모드의 로컬 이어보기는 유지됩니다. 선택은 앱 재시작·계정 변경 후에도 저장됩니다. 시크릿 모드는 선택을 바꾸지 않고 전송만 차단합니다. 비공식 계정 연동에는 서비스 정책 및 계정 접근 제한 위험이 있습니다.', En='Off by default. When off, videos watched here are not sent to YouTube watch history; local resume positions in normal mode are kept. Your choice persists across app restarts and account changes. Incognito blocks sending without changing your preference. Unofficial account access carries service-policy and account-access restriction risks.', Ja='初期設定はオフです。オフの場合、このアプリで見た動画は YouTube の再生履歴に送信されませんが、通常モードのローカル再開位置は保持されます。選択は再起動やアカウント変更後も保存されます。シークレットモードは選択を変えずに送信だけを停止します。非公式のアカウント連携には、サービスの規約やアカウントのアクセス制限に関するリスクがあります。'}" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
-                  <TextBlock x:Name="HistoryOutboxStateText" Foreground="{StaticResource Accent}" TextWrapping="Wrap" Margin="0,10,0,0"/>
-                  <WrapPanel Margin="0,8,0,0">
-                    <Button x:Name="HistoryOutboxResumeButton" Content="{local:Loc Ko='보류 기록 전송 재개', En='Resume held records', Ja='保留中の履歴の送信を再開'}" Click="HistoryOutboxResume_Click" IsEnabled="False"/>
-                    <Button Content="{local:Loc Ko='대기 상태 새로고침', En='Refresh pending status', Ja='送信待ちの状態を更新'}" Click="HistoryOutboxRefresh_Click"/>
-                  </WrapPanel>
+                  <Border Style="{StaticResource PreferenceCard}">
+                    <StackPanel>
+                      <CheckBox x:Name="HistorySyncCheck" Checked="SyncSetting_Changed" Unchecked="SyncSetting_Changed">
+                        <TextBlock Text="{local:Loc Ko='YouTube 계정에 시청 기록 전송', En='Send watch history to my YouTube account', Ja='YouTube アカウントに再生履歴を送信'}" TextWrapping="Wrap"/>
+                      </CheckBox>
+                      <TextBlock Text="{local:Loc Ko='기본은 꺼짐입니다. 끄면 이 앱에서 본 영상이 YouTube 시청 기록에 전송되지 않지만, 일반 모드의 로컬 이어보기는 유지됩니다. 선택은 앱 재시작·계정 변경 후에도 저장됩니다. 시크릿 모드는 선택을 바꾸지 않고 전송만 차단합니다. 비공식 계정 연동에는 서비스 정책 및 계정 접근 제한 위험이 있습니다.', En='Off by default. When off, videos watched here are not sent to YouTube watch history; local resume positions in normal mode are kept. Your choice persists across app restarts and account changes. Incognito blocks sending without changing your preference. Unofficial account access carries service-policy and account-access restriction risks.', Ja='初期設定はオフです。オフの場合、このアプリで見た動画は YouTube の再生履歴に送信されませんが、通常モードのローカル再開位置は保持されます。選択は再起動やアカウント変更後も保存されます。シークレットモードは選択を変えずに送信だけを停止します。非公式のアカウント連携には、サービスの規約やアカウントのアクセス制限に関するリスクがあります。'}" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                      <TextBlock x:Name="HistoryOutboxStateText" Foreground="{StaticResource Accent}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                      <WrapPanel Margin="0,8,0,0">
+                        <Button x:Name="HistoryOutboxResumeButton" Content="{local:Loc Ko='보류 기록 전송 재개', En='Resume held records', Ja='保留中の履歴の送信を再開'}" Click="HistoryOutboxResume_Click" IsEnabled="False"/>
+                        <Button Content="{local:Loc Ko='대기 상태 새로고침', En='Refresh pending status', Ja='送信待ちの状態を更新'}" Click="HistoryOutboxRefresh_Click"/>
+                      </WrapPanel>
+                    </StackPanel>
+                  </Border>
                   <Expander Header="{local:Loc Ko='전송 조건과 보류 기록 처리', En='Sending conditions and held records', Ja='送信条件と保留中の履歴'}" Foreground="{StaticResource Muted}" Margin="0,20,0,0">
                     <StackPanel Margin="20,8,0,0">
                       <TextBlock Text="{local:Loc Ko='켠 이후 실제 재생 30초 또는 짧은 영상의 80% 이후에 한 번 전송을 시도합니다. YouTube에는 완주로 표시될 수 있습니다. 정확한 이어보기 위치는 이 앱에 저장되며, 전송 성공이 계정 반영을 보장하지는 않습니다.', En='One sending attempt after 30 seconds of playback with this enabled, or 80% of a short video. YouTube may mark it as fully watched. Exact playback positions are saved in this app; successful sending does not guarantee an account update.', Ja='オンにしてから 30 秒、または短い動画の 80% を再生すると一度だけ送信を試みます。YouTube では視聴完了と表示される場合があります。正確な再生位置はこのアプリに保存され、送信の成功はアカウントへの反映を保証しません。'}" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0"/>
@@ -1028,9 +1615,34 @@
                 </StackPanel>
                 <StackPanel Visibility="Collapsed" Margin="0,0,0,16" x:Name="SettingsToolsSection">
                   <TextBlock Text="{local:Loc Ko='도구 · 업데이트', En='Tools · Updates', Ja='ツール・更新'}" Style="{StaticResource SectionHeading}" Margin="0,0,0,18"/>
-                  <TextBlock Text="{local:Loc Ko='동봉 도구', En='Bundled tools', Ja='同梱ツール'}" FontSize="18" FontWeight="SemiBold" Margin="0,24,0,10"/>
-                  <TextBlock x:Name="ToolState" TextWrapping="Wrap" Foreground="{StaticResource Muted}"/>
-                  <Button Content="{local:Loc Ko='진단 폴더 열기', En='Open diagnostics folder', Ja='診断フォルダーを開く'}" Click="OpenData_Click" HorizontalAlignment="Left" Margin="0,12,0,24"/>
+                  <Border Style="{StaticResource PreferenceCard}">
+                    <StackPanel>
+                      <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="FK / YT" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
+                        <Border Padding="9,4" CornerRadius="6" Background="{StaticResource SelectedBrush}" Margin="12,0,0,0" VerticalAlignment="Center">
+                          <TextBlock x:Name="AppVersionText" Foreground="{StaticResource Accent}" FontWeight="SemiBold" FontSize="13"/>
+                        </Border>
+                      </StackPanel>
+                      <TextBlock Text="{local:Loc Ko='GitHub에서 최신 정식 버전을 확인합니다. 다운로드와 설치는 배포 페이지에서 직접 진행하세요.', En='Check GitHub for the latest stable version. Download and install it from the releases page when you are ready.', Ja='GitHub の最新安定版を確認します。ダウンロードとインストールはリリースページから手動で行ってください。'}" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,10,0,16"/>
+                      <WrapPanel>
+                        <Button x:Name="AppCheckButton" Style="{StaticResource ActionButton}" Click="AppCheck_Click" Content="{local:Loc Ko='새 버전 확인', En='Check for updates', Ja='更新を確認'}" Margin="0,0,8,6"/>
+                        <Button x:Name="AppReleasesButton" Click="AppReleases_Click" Content="{local:Loc Ko='배포 페이지 열기 ↗', En='Open releases ↗', Ja='リリースページ ↗'}" Padding="14,9" Margin="0,0,8,6"/>
+                        <Button x:Name="AppCancelButton" Click="AppCancel_Click" Content="{local:Loc Ko='확인 취소', En='Cancel check', Ja='確認を中止'}" Padding="14,9" Margin="0,0,8,6">
+                          <Button.Style><Style TargetType="Button" BasedOn="{StaticResource QuietButton}"><Style.Triggers>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+                          </Style.Triggers></Style></Button.Style>
+                        </Button>
+                      </WrapPanel>
+                      <TextBlock x:Name="AppUpdateState" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Foreground="{StaticResource Accent}" Margin="0,5,0,0"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Style="{StaticResource PreferenceCard}">
+                    <StackPanel>
+                      <TextBlock Text="{local:Loc Ko='동봉 도구', En='Bundled tools', Ja='同梱ツール'}" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                      <TextBlock x:Name="ToolState" TextWrapping="Wrap" Foreground="{StaticResource Muted}"/>
+                      <Button Content="{local:Loc Ko='진단 폴더 열기', En='Open diagnostics folder', Ja='診断フォルダーを開く'}" Click="OpenData_Click" HorizontalAlignment="Left" Margin="0,12,0,0"/>
+                    </StackPanel>
+                  </Border>
                   <Border Background="#27251F" BorderBrush="#6F5B38" BorderThickness="1" CornerRadius="7" Padding="14" Margin="0,0,0,24">
                     <StackPanel>
                       <TextBlock Text="{local:Loc Ko='실험적 도구 업데이트', En='Experimental tool updates', Ja='試験的なツール更新'}" FontSize="18" FontWeight="SemiBold"/>
@@ -1041,12 +1653,13 @@
                           <ComboBoxItem Content="Deno" Tag="deno"/>
                         </ComboBox>
                         <Button x:Name="ToolCheckButton" Content="{local:Loc Ko='업데이트 확인', En='Check for update', Ja='更新を確認'}" Click="ToolCheck_Click" Margin="0,0,8,8"/>
-                        <Button x:Name="ToolDownloadButton" Content="{local:Loc Ko='다운로드 · 적용', En='Download · Apply', Ja='ダウンロード・適用'}" Click="ToolDownload_Click" Margin="0,0,8,8"/>
+                        <Button x:Name="ToolDownloadButton" Content="{local:Loc Ko='받고 재시작 시 적용', En='Download for next start', Ja='取得して次回起動時に適用'}" Click="ToolDownload_Click" Margin="0,0,8,8"/>
                         <Button x:Name="ToolCancelButton" Content="{local:Loc Ko='취소', En='Cancel', Ja='キャンセル'}" Click="ToolCancel_Click" Margin="0,0,8,8"/>
                       </WrapPanel>
                       <WrapPanel>
                         <Button x:Name="ToolRollbackButton" Content="{local:Loc Ko='이전 버전으로 복구', En='Restore previous version', Ja='前のバージョンに戻す'}" Click="ToolRollback_Click" Margin="0,0,8,8"/>
                         <Button x:Name="ToolBundledButton" Content="{local:Loc Ko='동봉 버전 사용', En='Use bundled version', Ja='同梱バージョンを使う'}" Click="ToolBundled_Click" Margin="0,0,8,8"/>
+                        <Button x:Name="ToolDiscardButton" Click="ToolDiscard_Click" Content="{local:Loc Ko='교체 예약 취소', En='Discard pending changes', Ja='変更の予約を取り消す'}" Margin="0,0,8,8"/>
                       </WrapPanel>
                       <TextBlock x:Name="ToolUpdateState" TextWrapping="Wrap" Foreground="{StaticResource Muted}"/>
                     </StackPanel>
@@ -1062,7 +1675,7 @@
           <Button x:Name="CancelDownloadButton" Content="{local:Loc Ko='다운로드 취소', En='Cancel download', Ja='ダウンロードをキャンセル'}" Click="CancelDownload_Click" Visibility="Collapsed"/>
           <TextBlock x:Name="DownloadState" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="600" Margin="0,0,8,0"/>
         </WrapPanel>
-        <TextBlock x:Name="StatusText" Text="{local:Loc Ko='준비됨', En='Ready', Ja='準備完了'}" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,12,0,0" FontSize="12"/>
+        <TextBlock x:Name="StatusText" Text="{local:Loc Ko='준비됨', En='Ready', Ja='準備完了'}" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,9,0,0" FontSize="12"/>
       </StackPanel>
     </Grid>
   </Grid>

@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -40,6 +42,15 @@ public partial class MainWindow
     private void InitializeAppearance()
     {
         _appearanceReady = true;
+        if (_settings.ListFeed) SetValue(FeedColumnCountPropertyKey, 1);
+        RefreshFeedLayoutButtons();
+        UpdateSelectedSection("browse");
+        NavigationViewport.SizeChanged += (_, _) => FitNavigation();
+        FitNavigation();
+        SourceInitialized += (_, _) => UseDarkCaption(this);
+        Deactivated += (_, _) => ShortcutsPopup.IsOpen = false;
+        LocationChanged += (_, _) => ShortcutsPopup.IsOpen = false;
+        SizeChanged += (_, _) => ShortcutsPopup.IsOpen = false;
         SelectSettingsSection(SettingsAccountTab);
         UpdatePauseControls();
         UpdateResponsiveNavigation(ActualWidth > 0 ? ActualWidth : Width, applyInitialLayout: true);
@@ -72,7 +83,7 @@ public partial class MainWindow
     {
         _feedReflowTimer.Stop();
         if (_closing || !VideoList.IsVisible || VideoList.ActualWidth <= 0) return;
-        var columns = Math.Clamp((int)(VideoList.ActualWidth / PreferredFeedCardWidth), 2, 5);
+        var columns = _settings.ListFeed ? 1 : Math.Clamp((int)(VideoList.ActualWidth / PreferredFeedCardWidth), 2, 5);
         if (columns == FeedColumnCount) return;
 
         var scroll = FindFeedVisual<ScrollViewer>(VideoList);
@@ -155,6 +166,237 @@ public partial class MainWindow
     {
         if (!_appearanceReady || !IsInitialized || sender is not RadioButton { IsChecked: true, Tag: string section }) return;
         ApplySettingsSection(section);
+    }
+
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr handle, int attribute, ref int value, int size);
+
+    private static void UseDarkCaption(Window window)
+    {
+        if (SystemParameters.HighContrast || !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)) return;
+        var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+        if (handle == IntPtr.Zero) return;
+        var enabled = 1;
+        // Best effort. DWM leaves the native title bar intact if unsupported.
+        _ = DwmSetWindowAttribute(handle, 20, ref enabled, sizeof(int));
+    }
+
+    private void UpdateSelectedSection(string panel)
+    {
+        var section = panel == "settings" ? "settings" : _source == "history" ? "localhistory" : _source;
+        foreach (var button in NavigationItems.Children.OfType<Button>())
+            SetSelectedAction(button, button.Tag as string == section);
+    }
+
+    private static void SetSelectedAction(Button button, bool selected)
+    {
+        button.SetResourceReference(Control.ForegroundProperty, selected ? "Accent" : "TextBrush");
+        button.Background = Brushes.Transparent;
+        if (selected) button.SetResourceReference(Control.BackgroundProperty, "SelectedBrush");
+        button.FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal;
+    }
+
+    private void RefreshFeedLayoutButtons()
+    {
+        SetSelectedAction(FeedGridButton, !_settings.ListFeed);
+        SetSelectedAction(FeedListButton, _settings.ListFeed);
+    }
+
+    private void FeedLayout_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_ready || AccountWorkBlocked || sender is not Button { Tag: string mode } || mode is not ("list" or "grid")) return;
+        bool list = mode == "list";
+        if (list == _settings.ListFeed) return;
+        _settings.ListFeed = list;
+        if (!TrySaveSettings()) { _settings.ListFeed = !list; return; }
+        RefreshFeedLayoutButtons();
+        ReflowFeedForWidth(null, EventArgs.Empty);
+    }
+
+    private void FocusSearch_Click(object sender, RoutedEventArgs e) => FocusSearch();
+
+    private void FocusSearch()
+    {
+        if (!Header.IsVisible || !SearchBox.IsEnabled) return;
+        CloseFeedFind(false);
+        ShortcutsPopup.IsOpen = false;
+        SearchBox.Focus();
+        SearchBox.SelectAll();
+    }
+
+    private void ClearSearch_Click(object sender, RoutedEventArgs e)
+    {
+        SearchBox.Clear();
+        FocusSearch();
+    }
+
+    private void Shortcuts_Click(object sender, RoutedEventArgs e) => ToggleShortcuts();
+    private void ToggleShortcuts()
+    {
+        if (!Header.IsVisible) return;
+        ShortcutsPopup.IsOpen = !ShortcutsPopup.IsOpen;
+    }
+
+    private static readonly DependencyPropertyKey FoundFeedItemPropertyKey =
+        DependencyProperty.RegisterReadOnly(nameof(FoundFeedItem), typeof(VideoItem), typeof(MainWindow), new PropertyMetadata(null));
+    public static readonly DependencyProperty FoundFeedItemProperty = FoundFeedItemPropertyKey.DependencyProperty;
+    public VideoItem? FoundFeedItem => (VideoItem?)GetValue(FoundFeedItemProperty);
+    private readonly List<int> _matchIndexes = [];
+    private int _matchPosition = -1;
+    private string _findText = "";
+
+    private bool CanFindInCurrentFeed => _ready && !AccountWorkBlocked && BrowsePanel.IsVisible &&
+        WelcomePanel.Visibility != Visibility.Visible && FindInFeedButton.IsEnabled;
+
+    private static void ForgetQuery(TextBox box)
+    {
+        // Clearing Text alone is undoable. This is a privacy boundary, not an edit.
+        var undo = box.IsUndoEnabled;
+        try
+        {
+            box.IsUndoEnabled = false;
+            box.Clear();
+        }
+        finally { box.IsUndoEnabled = undo; }
+    }
+
+    private void FindInFeed_Click(object sender, RoutedEventArgs e) => OpenFeedFind();
+    private void OpenFeedFind()
+    {
+        if (!CanFindInCurrentFeed) return;
+        ShortcutsPopup.IsOpen = false;
+        FeedFindBar.Visibility = Visibility.Visible;
+        RefreshFeedMatches();
+        FeedFindBox.Focus();
+        FeedFindBox.SelectAll();
+    }
+
+    private void CloseFeedFind_Click(object sender, RoutedEventArgs e) => CloseFeedFind(true);
+    private void CloseFeedFind(bool returnFocus)
+    {
+        if (FeedFindBar is null || FeedFindBar.Visibility != Visibility.Visible) return;
+        FeedFindBar.Visibility = Visibility.Collapsed;
+        _matchIndexes.Clear();
+        _matchPosition = -1;
+        _findText = "";
+        SetValue(FoundFeedItemPropertyKey, null);
+        ForgetQuery(FeedFindBox);
+        if (returnFocus) FindInFeedButton.Focus();
+    }
+
+    private bool MatchesFeedQuery(VideoItem item) => _findText.Length != 0 &&
+        ((item.Title ?? "").Contains(_findText, StringComparison.OrdinalIgnoreCase) ||
+         (item.Channel ?? "").Contains(_findText, StringComparison.OrdinalIgnoreCase));
+
+    private void FeedFind_TextChanged(object sender, TextChangedEventArgs args) => RefreshFeedMatches(true);
+    private void RefreshFeedMatches(bool reset = false, VideoItem? replacement = null)
+    {
+        if (FeedFindBar?.Visibility != Visibility.Visible) return;
+        var current = reset ? null : replacement ?? FoundFeedItem;
+        var previousIndex = reset ? 0 : Math.Max(0, _matchPosition);
+        _matchIndexes.Clear();
+        _findText = FeedFindBox.Text.Trim();
+        _matchPosition = -1;
+        if (_findText.Length != 0)
+        {
+            for (var i = 0; i < _items.Count; i++)
+            {
+                if (!MatchesFeedQuery(_items[i])) continue;
+                if (ReferenceEquals(_items[i], current)) _matchPosition = _matchIndexes.Count;
+                _matchIndexes.Add(i);
+            }
+        }
+        // A background metadata update must not scroll away from the user's viewport.
+        SelectFeedMatch(_matchPosition >= 0 ? _matchPosition : Math.Min(previousIndex, _matchIndexes.Count - 1),
+            reveal: reset);
+    }
+
+    private void IncludeNewFeedMatch(VideoItem item)
+    {
+        // A page that was already in flight can finish while the field is open.
+        if (FeedFindBar?.Visibility != Visibility.Visible || !MatchesFeedQuery(item)) return;
+        _matchIndexes.Add(_items.Count - 1);
+        if (_matchPosition < 0) SelectFeedMatch(0);
+        else RefreshFeedMatchCount();
+    }
+
+    private void RefreshFeedMatchCount()
+    {
+        if (FeedFindBar?.Visibility != Visibility.Visible) return;
+        FeedFindPrevious.IsEnabled = FeedFindNext.IsEnabled = _matchIndexes.Count > 1;
+        FeedFindCount.Text = _findText.Length == 0
+            ? UiText.T("불러온 목록만", "Loaded items only", "読み込み済みのみ")
+            : _matchIndexes.Count == 0
+                ? UiText.T("일치하는 항목 없음", "No matches", "一致なし")
+                : UiText.F("{0:N0} / {1:N0}", "{0:N0} / {1:N0}", "{0:N0} / {1:N0}", _matchPosition + 1, _matchIndexes.Count);
+    }
+
+    private void SelectFeedMatch(int position, bool reveal = true)
+    {
+        if (_matchIndexes.Count == 0)
+        {
+            _matchPosition = -1;
+            SetValue(FoundFeedItemPropertyKey, null);
+        }
+        else
+        {
+            _matchPosition = (position + _matchIndexes.Count) % _matchIndexes.Count;
+            var index = _matchIndexes[_matchPosition];
+            SetValue(FoundFeedItemPropertyKey, _items[index]);
+            var row = index / FeedColumnCount;
+            if (reveal && row < _rows.Count) VideoList.ScrollIntoView(_rows[row]);
+        }
+        RefreshFeedMatchCount();
+    }
+
+    private void FeedFind_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Shift)
+        {
+            e.Handled = true;
+            SelectFeedMatch(_matchPosition + (Keyboard.Modifiers == ModifierKeys.Shift ? -1 : 1));
+        }
+    }
+
+    private void MoveFeedFind_Click(object sender, RoutedEventArgs e) =>
+        SelectFeedMatch(_matchPosition + (ReferenceEquals(sender, FeedFindPrevious) ? -1 : 1));
+
+    private void FitNavigation()
+    {
+        var height = NavigationViewport.ActualHeight;
+        if (height <= 0) return;
+        var tight = height < 342;
+        foreach (var child in NavigationItems.Children)
+        {
+            if (child is Border rule) rule.Visibility = tight ? Visibility.Collapsed : Visibility.Visible;
+            else if (child is Button button) button.MinHeight = tight ? Math.Clamp(Math.Floor(height / 7) - 2, 30, 40) : 40;
+        }
+    }
+
+    private void CardActions_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button) return;
+        for (DependencyObject? parent = button; parent is Visual; parent = VisualTreeHelper.GetParent(parent))
+        {
+            if (parent is not Border { ContextMenu: { } menu, Tag: VideoItem item } card) continue;
+            if (!ReferenceEquals(item, button.DataContext)) return;
+            // Use the real card as placement target so both invocation paths
+            // share queue identity, visibility and recommendation permissions.
+            menu.PlacementTarget = card;
+            menu.PlacementRectangle = button.TransformToVisual(card).TransformBounds(new Rect(button.RenderSize));
+            menu.Placement = PlacementMode.Bottom;
+            menu.Closed += ResetMenuAnchor;
+            menu.IsOpen = true;
+            return;
+        }
+        static void ResetMenuAnchor(object? sender, RoutedEventArgs args)
+        {
+            if (sender is not ContextMenu menu) return;
+            menu.Closed -= ResetMenuAnchor;
+            menu.ClearValue(ContextMenu.PlacementTargetProperty);
+            menu.ClearValue(ContextMenu.PlacementRectangleProperty);
+            menu.ClearValue(ContextMenu.PlacementProperty);
+        }
     }
 
     private void SelectSettingsSection(RadioButton tab)

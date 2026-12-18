@@ -34,10 +34,17 @@ public sealed class MpvPlayerService : IAsyncDisposable
     private long _lastSnapshotAt;
     private PlaybackSnapshot _snapshot = new();
     private long _snapshotRevision;
-    private bool _subtitleOff;
+    private bool _subtitleOff = true;
     private string? _subtitleLanguage;
     private long _subtitleSelectionGeneration;
     private long? _subtitleSelectedId;
+    private sealed record PlaybackPreferences(double Volume, double Speed);
+    private PlaybackPreferences? _playbackPreferences;
+    private bool _volumeNormalizationEnabled;
+    private const string VolumeNormalizationLabel = "fkyt-volume-normalization";
+    // Single-pass loudnorm works on the decoded stream, including live media.
+    // Its true-peak detector uses 192 kHz internally; return to 48 kHz before AO.
+    private const string VolumeNormalizationGraph = "loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000";
     private const int MaxSelectedExternalSubtitles = 12;
     private const int MaxRetainedPlaybackCookies = 12;
     // Limit each confirmed live demuxer's backward RAM cache to 6 GiB. This is
@@ -83,6 +90,7 @@ public sealed class MpvPlayerService : IAsyncDisposable
     public PlaybackSnapshot Snapshot { get { lock (_stateLock) return _snapshot; } }
     public string? PreferredSubtitleLanguage => Volatile.Read(ref _subtitleLanguage);
     public bool SubtitlesOff => Volatile.Read(ref _subtitleOff);
+    public bool VolumeNormalizationEnabled => Volatile.Read(ref _volumeNormalizationEnabled);
     public bool HasActiveMedia(long expectedGeneration)
     {
         lock (_stateLock)
@@ -157,6 +165,27 @@ public sealed class MpvPlayerService : IAsyncDisposable
 
     public MpvPlayerService(RuntimePaths paths) => _paths = paths;
 
+    internal void SetPlaybackPreferences(double volume, double speed)
+    {
+        if (!double.IsFinite(volume) || volume is < 0 or > 100) throw new ArgumentOutOfRangeException(nameof(volume));
+        if (!double.IsFinite(speed) || speed <= 0) throw new ArgumentOutOfRangeException(nameof(speed));
+        Volatile.Write(ref _playbackPreferences, new PlaybackPreferences(volume, speed));
+    }
+
+    // A load can create a replacement mpv session and even reach EOF before the
+    // UI resumes. Set global controls before any audio can start. Read them at
+    // the IPC write gate so a newer slider change cannot be overwritten here.
+    private async Task ApplyPlaybackPreferencesAsync(Session session, CancellationToken token)
+    {
+        if (Volatile.Read(ref _playbackPreferences) is null) return;
+        object[] volume = ["set_property", "volume", 0d];
+        await SendAsync(session, volume, token,
+            beforeWrite: () => volume[2] = Volatile.Read(ref _playbackPreferences)!.Volume).ConfigureAwait(false);
+        object[] speed = ["set_property", "speed", 1d];
+        await SendAsync(session, speed, token,
+            beforeWrite: () => speed[2] = Volatile.Read(ref _playbackPreferences)!.Speed).ConfigureAwait(false);
+    }
+
     public async Task StartAsync(nint host)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
@@ -182,7 +211,10 @@ public sealed class MpvPlayerService : IAsyncDisposable
                 // options apply. Match the pinned YouTube extractor's 10 MiB
                 // request limit from process start; per-file hints still follow.
                 "--curl-max-request-size=10485760", "--stream-lavf-o=request_size=10485760",
-                "--sub-auto=no", "--slang=ko,kor,en,eng", "--sub-visibility=yes",
+                "--sub-auto=no", "--slang=ko,kor,en,eng", "--sid=no", "--sub-visibility=no",
+                // Reserve exactly one named slot even while disabled. Runtime
+                // changes replace this slot without resetting other filters.
+                "--af=" + VolumeNormalizationFilter(_volumeNormalizationEnabled),
                 "--wid=" + unchecked((uint)(long)host).ToString(CultureInfo.InvariantCulture),
                 "--input-ipc-server=\\\\.\\pipe\\" + pipeName,
                 "--script-opts=ytdl_hook-ytdl_path=" + MpvListValue(_paths.YtDlp)
@@ -435,6 +467,7 @@ public sealed class MpvPlayerService : IAsyncDisposable
                 AddHttpHeaders(options, resolvedStream.Headers);
                 AddHttpChunkOptions(options, resolvedStream.HttpChunkSize);
             }
+            await ApplyPlaybackPreferencesAsync(session, cancellationToken).ConfigureAwait(false);
             PauseIntent.State? submittedPause=null;
             await SendAsync(session, new object[] { "loadfile", playbackSource, "replace", -1, options }, cancellationToken,
                 beforeWrite:()=>
@@ -556,6 +589,11 @@ public sealed class MpvPlayerService : IAsyncDisposable
             // and leaves successfully opened non-whitelisted direct media URLs untouched.
             var options = new Dictionary<string, string> { ["start"] = "0", ["pause"] = "yes" };
             AddSubtitleOptions(options,audioOnly);
+            // A user's selection can change after this append. Keep a native
+            // prefetch switch hidden until adoption applies the latest language
+            // and enabled state, rather than briefly showing a stale selection.
+            options["sid"] = "no";
+            options["sub-visibility"] = "no";
             options["vid"]=audioOnly?"no":"auto";
             AddCacheOptions(options,false);
             if (httpHeaders is not null) AddHttpHeaders(options, httpHeaders);
@@ -838,6 +876,7 @@ public sealed class MpvPlayerService : IAsyncDisposable
             }
             // Per-file pause=yes is applied asynchronously during loading. Apply the
             // requested state after file-loaded so an early unpause cannot be overwritten.
+            await ApplyPlaybackPreferencesAsync(session, cancellationToken).ConfigureAwait(false);
             var pauseCommand=new object[]{"set_property","pause",startPaused};
             PauseIntent.State? submittedPause=null;
             await SendAsync(session,pauseCommand,cancellationToken,
@@ -1124,6 +1163,145 @@ public sealed class MpvPlayerService : IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         return SendAsync(_session ?? throw new InvalidOperationException("mpv is disconnected."), args, CancellationToken.None);
+    }
+
+    /// <summary>Sets decoded-stream loudness normalization, retaining the preference across native restarts.</summary>
+    public async Task SetVolumeNormalizationAsync(bool enabled, CancellationToken ct = default)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        // Match the lifecycle lock order. A load, prepared-entry adoption or
+        // native restart cannot race a filter transaction or its rollback.
+        await _loadGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await _startGate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+                ct.ThrowIfCancellationRequested();
+                if (_session is not { } session || session.Token.IsCancellationRequested || session.Process.HasExited ||
+                    !session.Pipe.IsConnected || session.Writer is null)
+                {
+                    Volatile.Write(ref _volumeNormalizationEnabled, enabled);
+                    return;
+                }
+
+                AudioFilterState before;
+                try { before = await ReadAudioFiltersAsync(session, ct).ConfigureAwait(false); }
+                catch (Exception error) when (error is IOException or InvalidOperationException or InvalidDataException)
+                { throw VolumeNormalizationChangeFailed(error); }
+                ct.ThrowIfCancellationRequested();
+                if (before.NormalizationEnabled == enabled)
+                {
+                    Volatile.Write(ref _volumeNormalizationEnabled, enabled);
+                    return;
+                }
+
+                var submitted = false;
+                try
+                {
+                    // Once dispatched, finish bounded verification even if the
+                    // UI cancels. An abandoned reply cannot establish native state.
+                    await SendAsync(session, ["af", "add", VolumeNormalizationFilter(enabled)], CancellationToken.None,
+                        TimeSpan.FromSeconds(3), beforeWrite: () => { ct.ThrowIfCancellationRequested(); submitted = true; }).ConfigureAwait(false);
+                    using var verification = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                    var after = await ReadAudioFiltersAsync(session, verification.Token).ConfigureAwait(false);
+                    if (after.NormalizationEnabled != enabled || !SameOtherAudioFilters(before, after))
+                        throw new InvalidDataException("Could not verify the named audio filter change.");
+                    ct.ThrowIfCancellationRequested();
+                    Volatile.Write(ref _volumeNormalizationEnabled, enabled);
+                }
+                catch (Exception error)
+                {
+                    if (submitted)
+                    {
+                        try { await RestoreAudioNormalizationAsync(session, before).ConfigureAwait(false); }
+                        catch (Exception rollbackError)
+                        {
+                            // Never leave an unconfirmed filter running behind a
+                            // reverted checkbox. The next play uses the last
+                            // successfully committed preference from process start.
+                            await CloseSessionAsync(session).ConfigureAwait(false);
+                            long generation;
+                            lock (_stateLock) generation = _snapshot.MediaGeneration;
+                            UpdateGeneration(generation, snapshot => snapshot with { Ended = true, Loaded = false, Buffering = false, Seeking = false });
+                            throw new IOException(UiText.T("음량 보정 변경 결과를 확인하지 못해 플레이어를 정리했습니다. 다시 재생해 주세요.",
+                                "The player was stopped because the volume normalization change could not be verified. Play the video again.",
+                                "音量補正の変更を確認できなかったため、プレーヤーを停止しました。動画をもう一度再生してください。"),
+                                new AggregateException(error, rollbackError));
+                        }
+                    }
+                    if (error is OperationCanceledException && ct.IsCancellationRequested) throw;
+                    throw VolumeNormalizationChangeFailed(error);
+                }
+            }
+            finally { _startGate.Release(); }
+        }
+        finally { _loadGate.Release(); }
+    }
+
+    private static string VolumeNormalizationFilter(bool enabled) =>
+        "@" + VolumeNormalizationLabel + ":" + (enabled ? "" : "!") + "lavfi=[" + VolumeNormalizationGraph + "]";
+
+    private static InvalidOperationException VolumeNormalizationChangeFailed(Exception error) =>
+        new(UiText.T("음량 보정을 변경하지 못했습니다. 다시 시도해 주세요.", "Could not change volume normalization. Try again.",
+            "音量補正を変更できませんでした。もう一度お試しください。"), error);
+
+    private sealed record AudioFilterState(JsonElement[] Filters, bool? NormalizationEnabled);
+
+    private async Task<AudioFilterState> ReadAudioFiltersAsync(Session session, CancellationToken cancellationToken)
+    {
+        var value = await SendAsync(session, ["get_property", "af"], cancellationToken, TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+        if (value is not { ValueKind: JsonValueKind.Array } filters)
+            throw new InvalidDataException("The native audio filter list is unavailable.");
+        bool? enabled = null;
+        var entries = filters.EnumerateArray().Select(filter => filter.Clone()).ToArray();
+        foreach (var filter in entries)
+        {
+            if (filter.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Invalid native audio filter metadata.");
+            if (!IsNormalizationFilter(filter)) continue;
+            if (enabled.HasValue || !filter.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String || name.GetString() != "lavfi" ||
+                !filter.TryGetProperty("params", out var parameters) || parameters.ValueKind != JsonValueKind.Object ||
+                !parameters.TryGetProperty("graph", out var graph) || graph.ValueKind != JsonValueKind.String || graph.GetString() != VolumeNormalizationGraph)
+                throw new InvalidDataException("The reserved native audio filter does not match its definition.");
+            if (filter.TryGetProperty("enabled", out var active))
+            {
+                if (active.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    throw new InvalidDataException("Invalid native audio filter state.");
+                enabled = active.GetBoolean();
+            }
+            else enabled = true;
+        }
+        return new(entries, enabled);
+    }
+
+    private static bool IsNormalizationFilter(JsonElement filter) =>
+        filter.TryGetProperty("label", out var label) && label.ValueKind == JsonValueKind.String && label.GetString() == VolumeNormalizationLabel;
+
+    private static bool SameOtherAudioFilters(AudioFilterState before, AudioFilterState after)
+    {
+        var previous = before.Filters.Where(filter => !IsNormalizationFilter(filter)).ToArray();
+        var current = after.Filters.Where(filter => !IsNormalizationFilter(filter)).ToArray();
+        return previous.Length == current.Length && previous.Zip(current).All(pair => JsonElement.DeepEquals(pair.First, pair.Second));
+    }
+
+    private async Task RestoreAudioNormalizationAsync(Session session, AudioFilterState before)
+    {
+        using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        AudioFilterState? current = null;
+        try { current = await ReadAudioFiltersAsync(session, cleanup.Token).ConfigureAwait(false); }
+        catch (Exception error) when (error is IOException or InvalidOperationException or InvalidDataException) { }
+        if (current?.NormalizationEnabled == before.NormalizationEnabled && current is not null) return;
+        try
+        {
+            await SendAsync(session, before.NormalizationEnabled is { } enabled
+                ? ["af", "add", VolumeNormalizationFilter(enabled)]
+                : ["af", "remove", "@" + VolumeNormalizationLabel], cleanup.Token, TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+        }
+        catch (MpvCommandException) { /* A rejected remove can already be the original absent state. */ }
+        var restored = await ReadAudioFiltersAsync(session, cleanup.Token).ConfigureAwait(false);
+        if (restored.NormalizationEnabled != before.NormalizationEnabled)
+            throw new InvalidDataException("Could not restore the previous audio normalization state.");
     }
 
     public async Task SetPausedAsync(PauseIntent intent,long revision,CancellationToken cancellationToken=default)
@@ -1610,7 +1788,7 @@ public sealed class MpvPlayerService : IAsyncDisposable
 
     // Only this exception proves that mpv returned a terminal command rejection.
     // Transport failures and local validation errors remain unconfirmed operations.
-    private sealed class MpvCommandException(string error):InvalidOperationException("mpv: "+error) { }
+    internal sealed class MpvCommandException(string error):InvalidOperationException("mpv: "+error) { }
 
     /// <summary>A terminal subtitle rejection with current-media ownership and unchanged native subtitle state confirmed.</summary>
     public sealed class SubtitleCommandRejectedException:InvalidOperationException
@@ -1618,7 +1796,8 @@ public sealed class MpvPlayerService : IAsyncDisposable
         internal SubtitleCommandRejectedException(string message,Exception innerException):base(message,innerException) { }
     }
 
-    private async Task<JsonElement?> SendAsync(Session session, object[] args, CancellationToken cancellationToken, TimeSpan? timeout = null,Action? beforeWrite=null)
+    private async Task<JsonElement?> SendAsync(Session session, object[] args, CancellationToken cancellationToken,
+        TimeSpan? timeout = null, Action? beforeWrite = null, Func<bool>? readStillCurrent = null)
     {
         if (session.Token.IsCancellationRequested || session.Writer is null) throw new IOException("mpv IPC is disconnected.");
         var id = Interlocked.Increment(ref session.NextRequest);
@@ -1632,6 +1811,8 @@ public sealed class MpvPlayerService : IAsyncDisposable
             await session.WriteGate.WaitAsync(token).ConfigureAwait(false);
             try
             {
+                // A best-effort read may become irrelevant while another command owns the pipe.
+                if (readStillCurrent is not null && !readStillCurrent()) return null;
                 beforeWrite?.Invoke();
                 var message = JsonSerializer.Serialize(new { command = args, request_id = id }, IpcJson);
                 await session.Writer.WriteLineAsync(message.AsMemory(), token).ConfigureAwait(false);
@@ -1887,7 +2068,9 @@ public sealed class MpvPlayerService : IAsyncDisposable
             var s = _snapshot;
             switch (name)
             {
-                case "time-pos" when value.TryGetDoubleSafe(out var position): s = s with { Position = Math.Max(0, position) }; break;
+                case "time-pos" when value.TryGetDoubleSafe(out var position):
+                    s = s with { Position = Math.Max(0, position), PositionRevision = s.PositionRevision + 1 };
+                    break;
                 case "duration": s = s with { Duration = value.TryGetDoubleSafe(out var duration)?Math.Max(0, duration):0 }; break;
                 case "pause" when value.ValueKind is JsonValueKind.True or JsonValueKind.False: s = s with { Paused = value.GetBoolean() }; break;
                 case "paused-for-cache" when value.ValueKind is JsonValueKind.True or JsonValueKind.False: s = s with { Buffering = !s.Loaded || value.GetBoolean() }; break;
@@ -1905,10 +2088,45 @@ public sealed class MpvPlayerService : IAsyncDisposable
             }
             SetSnapshotLocked(s);
             var now = Environment.TickCount64;
-            publish = name is not ("time-pos" or "demuxer-cache-state") || now - _lastSnapshotAt >= 250;
+            publish = name is not ("time-pos" or "demuxer-cache-state") || now - _lastSnapshotAt >= 250 ||
+                (name == "time-pos" && s.Paused);
             if (publish) _lastSnapshotAt = now;
         }
         if (publish) PublishSnapshot();
+    }
+
+    // A paused or clamped seek may produce no property notification. Re-read
+    // the current position once, never replacing a more recent observation.
+    internal async Task RecheckSeekPositionAsync(long generation, CancellationToken token)
+    {
+        Session session;
+        long prior;
+        lock (_stateLock)
+        {
+            if (_session is not { } active || _snapshot.MediaGeneration != generation || !_snapshot.Loaded || _snapshot.Ended) return;
+            session = active;
+            prior = _snapshot.PositionRevision;
+        }
+        bool PendingLocked() =>
+            !token.IsCancellationRequested && ReferenceEquals(session, _session) && _snapshot.MediaGeneration == generation &&
+            _snapshot.PositionRevision == prior && _snapshot.Loaded && !_snapshot.Ended &&
+            _activeEntry is { } entry && IsCurrentEntry(entry);
+        bool ReadStillCurrent()
+        {
+            lock (_stateLock) return PendingLocked();
+        }
+
+        var seeking = await SendAsync(session, ["get_property","seeking"], token, readStillCurrent: ReadStillCurrent).ConfigureAwait(false);
+        if (seeking is not { ValueKind: JsonValueKind.False }) return;
+        var clock = await SendAsync(session, ["get_property","time-pos"], token, readStillCurrent: ReadStillCurrent).ConfigureAwait(false);
+        if (clock is not { } value || !value.TryGetDoubleSafe(out var time) || !double.IsFinite(time)) return;
+        PlaybackSnapshot confirmed;
+        lock (_stateLock)
+        {
+            if (!PendingLocked() || _snapshot.Seeking) return;
+            confirmed = SetSnapshotLocked(_snapshot with { Position = Math.Max(0,time), PositionRevision = prior + 1 });
+        }
+        PublishSnapshot(confirmed);
     }
 
     private async Task RefreshPropertiesAsync(Session session, long generation, CancellationToken cancellationToken)

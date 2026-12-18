@@ -6,6 +6,7 @@ public sealed record VideoItem
 {
     public string Id { get; init; } = "";
     public string Title { get; init; } = "";
+    [JsonIgnore] internal bool NeedsLinkTitle { get; init; }
     public string Url { get; init; } = "";
     public string Channel { get; init; } = "";
     public string? Thumbnail { get; init; }
@@ -23,6 +24,15 @@ public sealed record VideoItem
     [JsonIgnore] public bool CanNotInterested=>RecommendationActions?.ContainsKey("not_interested")==true;
     [JsonIgnore] public bool CanDontRecommendChannel=>RecommendationActions?.ContainsKey("dont_recommend_channel")==true;
     [JsonIgnore] public string? LocalDetail { get; init; }
+    [JsonIgnore] public double LocalProgress { get; init; }
+    [JsonIgnore] public string ChannelInitial => string.IsNullOrWhiteSpace(Channel)
+        ? "–" : System.Globalization.StringInfo.GetNextTextElement(Channel.TrimStart()).ToUpperInvariant();
+    [JsonIgnore] public string CardBadge => LiveStatus switch
+    {
+        "is_live" => "LIVE",
+        "is_upcoming" => UiText.T("방송 예정", "Upcoming", "配信予定"),
+        _ => DurationText
+    };
     [JsonIgnore] public Func<string>? LocalDetailFactory { get; init; }
     public string DurationText => Duration is > 0 ? FormatTime(Duration.Value) : Kind == "playlist" ? UiText.T("재생목록","Playlist","再生リスト") : Kind == "channel" ? UiText.T("채널","Channel","チャンネル") : "";
     public string DetailText => LocalDetailFactory?.Invoke() ?? LocalDetail ?? Channel + (ViewCount.HasValue ? UiText.F(" · 조회 {0:N0}회"," · {0:N0} views"," · {0:N0} 回視聴",ViewCount.Value) : "");
@@ -83,6 +93,8 @@ public sealed class AppSettings
     public string AccountKey { get; set; } = "guest";
     public int MaxHeight { get; set; } = 0;
     public bool AudioOnly { get; set; }
+    public bool ListFeed { get; set; }
+    public bool AudioNormalizationEnabled { get; set; }
     public int QualityPreferenceVersion { get; set; } = 0;
     public int HistorySyncPreferenceVersion { get; set; } = 0;
     public bool SyncHistory { get; set; } = false;
@@ -92,6 +104,7 @@ public sealed class AppSettings
     public string SelectedChannelId { get; set; }="";
     public Dictionary<string,string> ChannelHistoryKeys { get; set; }=[];
     public double Volume { get; set; } = 70;
+    public double LastAudibleVolume { get; set; } = 20;
     public double Speed { get; set; } = 1;
     public string PlaylistUrl { get; set; } = "";
 }

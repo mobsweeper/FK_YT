@@ -47,8 +47,9 @@ public partial class MainWindow
     private bool HasPlaybackList => _playingIndex>=0 &&
         (_detachedPlaybackItems is not null || _playingListGeneration==_feedGeneration);
     private bool PlaybackFeedAttached => HasPlaybackList && _detachedPlaybackItems is null;
-    private bool IsPlayableQueueItem(VideoItem item) => item.Kind=="video" &&
-        (!_settings.HideMembersOnly || !item.MembersOnly) && !IsPlaybackDismissed(item) && !_queueRemovedVideos.Contains(item.Id);
+    private bool IsRelatedVideo(VideoItem item) => item.Kind=="video" &&
+        (!_settings.HideMembersOnly || !item.MembersOnly) && !IsPlaybackDismissed(item);
+    private bool IsPlayableQueueItem(VideoItem item) => IsRelatedVideo(item) && !_queueRemovedVideos.Contains(item.Id);
     private bool IsPlaybackDismissed(VideoItem item) => IsDismissed(item) ||
         _playbackDismissedVideos.Contains(item.Id) || item.ChannelId is {} channel && _playbackDismissedChannels.Contains(channel);
 
@@ -74,14 +75,28 @@ public partial class MainWindow
     {
         var previous=_current;
         _current=updated;
+        if(previous?.Title!=updated.Title)
+        {
+            PlayingTitle.Text=updated.Title;
+            if(_popoutWindow is not null)_popoutWindow.Title="FK_YT · "+updated.Title;
+        }
+        if(_activeAudioOnly)RefreshListeningStage();
         if(ReferenceEquals(_lastAcceptedPlaybackItem,previous))_lastAcceptedPlaybackItem=updated;
         // Metadata versions belong to one exact occurrence, even when the
         // feed deliberately contains several records for the same video ID.
-        for(var index=0;index<_items.Count;index++)if(ReferenceEquals(_items[index],previous))_items[index]=updated;
+        var changedInFeed=false;
+        for(var index=0;index<_items.Count;index++)
+        {
+            if(!ReferenceEquals(_items[index],previous))continue;
+            _items[index]=updated;
+            changedInFeed=true;
+        }
         if(_detachedPlaybackItems is {} retained)
             for(var index=0;index<retained.Count;index++)if(ReferenceEquals(retained[index],previous))retained[index]=updated;
         foreach(var row in _rows)for(var index=0;index<row.Items.Count;index++)if(ReferenceEquals(row.Items[index],previous))row.Items[index]=updated;
         for(var index=0;index<_playbackTrail.Count;index++)if(ReferenceEquals(_playbackTrail[index],previous))_playbackTrail[index]=updated;
+        if(changedInFeed && FeedFindBar.Visibility==Visibility.Visible)
+            RefreshFeedMatches(replacement:ReferenceEquals(FoundFeedItem,previous)?updated:null);
         return updated;
     }
 
@@ -273,8 +288,10 @@ public partial class MainWindow
     private async Task PlayListAsync()
     {
         var generation=_feedGeneration;
+        var view=_viewGeneration;
+        var video=_videoGeneration;
         if(_loading && Playback.PlaybackQueue.NextIndex(_items,-1,_settings.HideMembersOnly)<0)await _feedLoadTask;
-        if(_closing || generation!=_feedGeneration)return;
+        if(AccountWorkBlocked || generation!=_feedGeneration || view!=_viewGeneration || video!=_videoGeneration)return;
         var first=Playback.PlaybackQueue.NextIndex(_items,-1,_settings.HideMembersOnly);
         if(first<0){SetStatus(()=>UiText.T("재생할 영상이 아직 없습니다. 목록을 다시 불러와 주세요.","There are no videos to play yet. Reload the list.","再生する動画がまだありません。一覧を読み込み直してください。"));return;}
         await PlayVideoAsync(_items[first],explicitStart:0);
@@ -303,7 +320,7 @@ public partial class MainWindow
                 _lastSavedKey="";UpdatePlayingChannel(_current);
             }
             _relatedItems.Clear();var seen=new HashSet<string>();
-            foreach(var video in items.Where(v=>IsPlayableQueueItem(v) && v.Id!=item.Id))
+            foreach(var video in items.Where(v=>IsRelatedVideo(v) && v.Id!=item.Id))
                 if(seen.Add(video.Id))_relatedItems.Add(video);
             SetRelatedUiText(()=>_relatedItems.Count>0?UiText.F("YouTube 관련 추천 · {0}개","Related YouTube recommendations · {0}","YouTube の関連するおすすめ · {0} 件",_relatedItems.Count):UiText.T("YouTube가 관련 추천을 제공하지 않았습니다.","YouTube did not provide related recommendations.","YouTube から関連するおすすめが提供されませんでした。"));
             UpdateUpNext();
@@ -316,6 +333,7 @@ public partial class MainWindow
     private void UpdateUpNext()
     {
         NotifyPlaybackQueueChanged();
+        RefreshQueueRemoveUndo();
         if(_current==null)return;
         var items=_customQueueActive && NextCustomQueueEntry() is not null
             ? RunnableQueueItems().ToList() : RunnableQueueItems().Take(20).ToList();
@@ -349,8 +367,8 @@ public partial class MainWindow
             return;
         }
         NextState.Text=items.Length>0?(fromFeed && PlaybackItems.Contains(items[0])?(_detachedPlaybackItems is not null
-            ?UiText.T("처음 목록에서 불러온 영상 순서대로 재생 · 맨 위가 다음 영상","Playing loaded videos from the original list · The top video is next","元の一覧から読み込み済みの動画順に再生 · 一番上が次の動画")
-            :UiText.T("현재 목록 순서대로 재생 · 맨 위가 다음 영상","Playing in list order · The top video is next","現在の一覧順に再生 · 一番上が次の動画")):UiText.T("관련 추천에서 이어서 재생 · 맨 위가 다음 영상","Continue with related recommendations · The top video is next","関連するおすすめから続けて再生 · 一番上が次の動画")):
+            ?UiText.T("처음 목록에서 불러온 순서대로 재생","Playing the original list in order","元の一覧の読み込み順に再生")
+            :UiText.T("현재 목록 순서대로 재생","Playing in list order","現在の一覧順に再生")):UiText.T("관련 추천으로 이어서 재생","Continuing with related videos","関連動画を続けて再生")):
             PlaybackFeedAttached && _hasMore?UiText.T("목록의 다음 페이지를 확인하는 중…","Checking the next page of the list…","一覧の次のページを確認中…"):PlaybackFeedAttached && _hasFeed && !_feedExhausted?UiText.T("다음 목록 확인에 실패했습니다. 목록으로 돌아가 새로고침해 주세요.","Could not check the next page. Return to the list and refresh it.","次の一覧を確認できませんでした。一覧に戻って更新してください。"):_relatedCts!=null?UiText.T("관련 추천을 불러오는 중…","Loading related recommendations…","関連するおすすめを読み込み中…"):UiText.T("다음 재생할 영상이 없습니다.","There is no next video to play.","次に再生する動画がありません。");
     }
 

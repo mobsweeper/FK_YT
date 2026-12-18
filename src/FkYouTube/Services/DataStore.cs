@@ -110,6 +110,8 @@ public sealed class DataStore
     private static void NormalizeNumericSettings(AppSettings settings)
     {
         settings.Volume=double.IsFinite(settings.Volume)?Math.Clamp(settings.Volume,0,100):70;
+        settings.LastAudibleVolume=settings.Volume>0 ? settings.Volume :
+            settings.LastAudibleVolume is >0 and <=100 ? settings.LastAudibleVolume : 20;
         if(settings.Speed is not (0.5 or 1 or 1.25 or 1.5 or 2))settings.Speed=1;
         if(settings.MaxHeight is <0 or >16384)settings.MaxHeight=0;
     }

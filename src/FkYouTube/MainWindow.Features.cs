@@ -62,8 +62,25 @@ public partial class MainWindow
         if(revision==_audioPreferenceRevision && !_closing)await EnsurePrefetchAsync();
     }
 
+    private ContentControl? _popoutAudioStage;
+    private void RefreshListeningStage()
+    {
+        var audio=_activeAudioOnly && _current is not null;
+        VideoHost.Visibility=audio?Visibility.Hidden:Visibility.Visible;
+        // Keep the HWND parent stable when switching the audio presentation.
+        // Only the visible window should own an artwork request.
+        AudioStage.Content=audio && _popoutAudioStage is null?_current:null;
+        AudioStage.Visibility=AudioStage.Content is null?Visibility.Collapsed:Visibility.Visible;
+        if(_popoutAudioStage is {} stage)
+        {
+            stage.Content=audio?_current:null;
+            stage.Visibility=audio?Visibility.Visible:Visibility.Collapsed;
+        }
+    }
+
     private void RefreshAudioPlaybackUi()
     {
+        RefreshListeningStage();
         SubtitleButton.IsEnabled=!_activeAudioOnly;
         SubtitleButton.ToolTip=_activeAudioOnly
             ?UiText.T("오디오 전용 재생에서는 자막을 사용하지 않습니다.","Subtitles are unavailable during audio-only playback.","音声のみの再生では字幕を使用しません。")
@@ -171,7 +188,8 @@ public partial class MainWindow
             {
                 ShowIncognitoLanding();
             }
-            else openHome=_session.IsConnected;
+            else if(_session.IsConnected)openHome=true;
+            else ShowStartPage();
             if(!saved)SetStatus(()=>UiText.T("시크릿 모드 변경은 현재 실행에 적용했습니다. 설정 파일 저장은 실패했으므로 다음 실행 때 다시 확인해 주세요.","Incognito mode was changed for this session. Settings could not be saved; check the mode again next time.","シークレットモードの変更を今回の起動中に適用しました。設定の保存に失敗したため、次回起動時にもう一度確認してください。"));
         }
         catch(OperationCanceledException)when(_closing){}
@@ -180,12 +198,40 @@ public partial class MainWindow
         finally{IncognitoCheck.IsChecked=_settings.Incognito;SetAccountBusy(false);UpdateSessionLabel();}
         if(openHome && !AccountWorkBlocked && !_settings.Incognito)await OpenFeedAsync("home",UiText.T("홈 추천","Home recommendations","ホームのおすすめ"));
     }
-    private void ShowIncognitoLanding()
+    private void ShowIncognitoLanding() => ShowStartPage();
+
+    private void ShowStartPage()
     {
-        ShowPanel("browse");SetPageUiText(()=>UiText.T("시크릿 모드","Incognito mode","シークレットモード"));WelcomePanel.Visibility=Visibility.Collapsed;
-        MoreButton.Visibility=Visibility.Collapsed;HistoryActions.Visibility=Visibility.Collapsed;
-        SetFeedUiText(()=>UiText.T("검색어·영상·공개 재생목록 주소로 시작하세요.","Start with a search, video URL, or public playlist URL.","検索語・動画 URL・公開再生リスト URL を入力してください。"));
-        SetStatus(()=>UiText.T("로그인 쿠키를 사용하지 않으며, YouTube와 앱에 시청 기록·이어보기 위치를 저장하지 않습니다.","Login cookies are not used. Watch history and resume positions are not saved to YouTube or the app.","ログイン Cookie を使用せず、YouTube とアプリに視聴履歴・再生位置を保存しません。"));
+        if(_hasFeed || _source=="localhistory")
+        {
+            DetachPlaybackQueue();
+            _feedCts?.Cancel();_feed.Stop();
+            _feedGeneration++;ClearDisplayedItems();
+        }
+        _source="home";
+        _hasFeed=_hasMore=_loading=false;
+        _feedExhausted=true;
+        _feedNavigationMetadata=null;
+        ResetBrowseMetadata("home");
+        MoreButton.Visibility=HistoryActions.Visibility=PlayListButton.Visibility=Visibility.Collapsed;
+        SetFeedUiText(()=>"");
+        ShowPanel("browse");
+        WelcomePanel.Visibility=Visibility.Visible;
+        if(_current is not null)UpdateUpNext();
+        if(_settings.Incognito)
+        {
+            SetPageUiText(()=>UiText.T("시크릿 모드","Incognito mode","シークレットモード"));
+            SetStatus(()=>UiText.T("시크릿 모드 · 로그인 쿠키를 사용하지 않고 시청 기록과 이어보기 위치를 저장하지 않습니다.",
+                "Incognito · No sign-in cookies, watch history or saved resume positions.",
+                "シークレットモード・ログイン Cookie を使用せず、再生履歴と再開位置を保存しません。"));
+        }
+        else
+        {
+            SetPageUiText(()=>UiText.T("홈","Home","ホーム"));
+            SetStatus(()=>UiText.T("로그인 없이 검색하거나 YouTube 주소를 열 수 있습니다.",
+                "You can search or open YouTube links without signing in.",
+                "ログインせずに検索や YouTube リンクの再生ができます。"));
+        }
     }
 
     private void ResetQualityDisplay(VideoItem item)
