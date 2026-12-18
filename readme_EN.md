@@ -10,14 +10,14 @@ The **portable ZIP** is recommended for Windows x64. Extract the entire ZIP to a
 
 [Portable ZIP](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.0/FK_YT-1.4.0-portable.zip) · [Windows x64 installer](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.0/FK_YT-1.4.0-Setup-x64.exe) · [SHA256SUMS.txt](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.0/SHA256SUMS.txt) · [GitHub release and patch notes](https://github.com/mobsweeper/FK_YT/releases/tag/v1.4.0)
 
-![FK_YT in audio mode with cover art, playback controls, and the next-video queue](assets/screenshots/playback-en.png)
+![FK_YT paused at 3:03 in INMU KING by YAJU-MC, with the man in the blue suit lying on the floor](assets/screenshots/inmu-king-en.png)
 
-| Home | Incognito mode | Settings and sign-in |
-| :---: | :---: | :---: |
-| [![FK_YT home screen](assets/screenshots/home-en.png)](assets/screenshots/home-en.png) | [![FK_YT incognito start screen](assets/screenshots/incognito-en.png)](assets/screenshots/incognito-en.png) | [![FK_YT settings and sign-in screen](assets/screenshots/settings-en.png)](assets/screenshots/settings-en.png) |
-| Browse videos and lists on Home. | Browse without using sign-in cookies or saving watch history and resume positions. | Connect a session and choose how watch history and members-only videos are handled. |
+| Home | Audio mode | Incognito mode | Settings |
+| :---: | :---: | :---: | :---: |
+| [![FK_YT home screen](assets/screenshots/home-en.png)](assets/screenshots/home-en.png) | [![Audio mode with cover art and the next-video queue](assets/screenshots/playback-en.png)](assets/screenshots/playback-en.png) | [![FK_YT incognito start screen](assets/screenshots/incognito-en.png)](assets/screenshots/incognito-en.png) | [![FK_YT playback settings](assets/screenshots/settings-en.png)](assets/screenshots/settings-en.png) |
+| Browse videos in a grid or a list. | See the cover and what’s up next. | Browse without saving watch history or resume positions. | Adjust playback and manage your account. |
 
-*Screenshots show the 1.4.0 interface with illustrative sample data.*
+*Screenshots show FK_YT 1.4.0 with sample data. The video and thumbnails belong to their respective rights holders.*
 
 ## 1. Language
 

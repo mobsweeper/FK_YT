@@ -10,14 +10,14 @@ Windows x64용 **포터블 ZIP**을 권장합니다. ZIP을 쓰기 가능한 새
 
 [포터블 ZIP](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.0/FK_YT-1.4.0-portable.zip) · [Windows x64 설치기](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.0/FK_YT-1.4.0-Setup-x64.exe) · [SHA256SUMS.txt](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.0/SHA256SUMS.txt) · [GitHub 릴리스 및 패치노트](https://github.com/mobsweeper/FK_YT/releases/tag/v1.4.0)
 
-![커버 이미지와 재생 조작부, 다음 대기열이 보이는 FK_YT 오디오 모드](assets/screenshots/playback-ko.png)
+![FK_YT에서 INMU KING / YAJU-MC를 3분 3초에 멈춘 화면. 파란 정장을 입은 남자가 바닥에 누워 있습니다.](assets/screenshots/inmu-king-ko.png)
 
-| 홈 추천 | 시크릿 모드 | 설정·로그인 연결 |
-| :---: | :---: | :---: |
-| [![FK_YT 홈 화면](assets/screenshots/home-ko.png)](assets/screenshots/home-ko.png) | [![FK_YT 시크릿 모드 시작 화면](assets/screenshots/incognito-ko.png)](assets/screenshots/incognito-ko.png) | [![FK_YT 설정·로그인 연결 화면](assets/screenshots/settings-ko.png)](assets/screenshots/settings-ko.png) |
-| 홈에서 영상과 목록을 탐색합니다. | 로그인 쿠키를 사용하지 않고, 시청 기록과 이어보기 위치를 저장하지 않습니다. | 로그인 연결, 시청 기록 전송, 멤버십 영상 숨기기를 설정합니다. |
+| 홈 추천 | 오디오 모드 | 시크릿 모드 | 설정 |
+| :---: | :---: | :---: | :---: |
+| [![FK_YT 홈 화면](assets/screenshots/home-ko.png)](assets/screenshots/home-ko.png) | [![커버 이미지와 다음 대기열이 보이는 오디오 모드](assets/screenshots/playback-ko.png)](assets/screenshots/playback-ko.png) | [![FK_YT 시크릿 모드 시작 화면](assets/screenshots/incognito-ko.png)](assets/screenshots/incognito-ko.png) | [![FK_YT 재생 설정 화면](assets/screenshots/settings-ko.png)](assets/screenshots/settings-ko.png) |
+| 영상을 격자나 목록으로 봅니다. | 커버와 다음 곡을 확인합니다. | 시청 기록과 이어보기 위치를 저장하지 않습니다. | 재생 옵션과 계정을 관리합니다. |
 
-*1.4.0 스크린샷은 예시 데이터를 사용한 앱 화면입니다.*
+*FK_YT 1.4.0에 예시 데이터를 넣어 촬영했습니다. 화면 속 영상과 썸네일의 권리는 각 권리자에게 있습니다.*
 
 ## 1. 언어 선택
 
