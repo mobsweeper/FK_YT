@@ -10,6 +10,7 @@ from collections import deque
 from collections.abc import Mapping
 import re
 
+from channel_metadata import at, publication_fields
 from youtube_session import account_api_headers, configure_ytcfg, validate_account_context
 
 
@@ -115,9 +116,14 @@ def _flat_entry(command, *, item_response=None, card=None):
         result["duration"] = int(duration)
     elif isinstance(duration, (int, float)) and not isinstance(duration, bool) and duration >= 0:
         result["duration"] = duration
+    renderer = renderer or current_response
+    header = at(renderer, "overlay", "reelPlayerOverlayRenderer", "reelPlayerHeaderSupportedRenderers",
+                "reelPlayerHeaderRenderer")
+    microformat = at(player_response, "microformat", "playerMicroformatRenderer") if matched_prefetch else None
+    if all(at(source, "videoId") in (None, video_id) for source in (header, microformat)):
+        result.update(publication_fields(details, microformat, texts=(at(header, "timestampText"),), keep_offset=True))
     # Raw menus are passed to the worker's strict feedback classifier. They are
     # inert; the worker retains tokens internally and exposes opaque handles.
-    renderer = renderer or current_response
     menu = _mapping(_mapping(renderer.get("overlay")).get("reelPlayerOverlayRenderer")).get("menu")
     if isinstance(menu, Mapping) and menu:
         result["_recommendation_renderer"] = {"menu": menu}

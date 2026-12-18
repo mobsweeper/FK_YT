@@ -373,7 +373,13 @@ public sealed class YouTubeService
             description=new string(suppliedDescription.GetString()!.Where(character=>!char.IsControl(character) || character is '\n' or '\r' or '\t').Take(32768).ToArray());
             if(description.Length>0 && char.IsHighSurrogate(description[^1]))description=description[..^1];
         }
-        return new(items.EnumerateArray().Take(30).Where(item=>item.ValueKind==JsonValueKind.Object).Select(item=>item.Deserialize<VideoItem>(JsonDefaults.Options)!).ToArray(),channel,rating,description);
+        var age = VideoPublication.Read(response, "publishedText");
+        return new(items.EnumerateArray().Take(30).Where(item=>item.ValueKind==JsonValueKind.Object).Select(item=>item.Deserialize<VideoItem>(JsonDefaults.Options)!).ToArray(),channel,rating,description)
+        {
+            PublishedDate = VideoPublication.ReadDate(response, "publishedDate"),
+            PublishedText = VideoPublication.RelativeLabel(age).Length > 0 ? age : null,
+            UploadedDate = VideoPublication.ReadDate(response, "uploadedDate")
+        };
     }
     public async Task<VideoRating> GetRatingAsync(string url,CancellationToken ct,bool incognito=false)
     {
@@ -587,7 +593,13 @@ public sealed class YouTubeService
         DateTimeOffset? scheduled=null;
         if(video.TryGetProperty("release_timestamp",out var release) && release.ValueKind==JsonValueKind.Number && release.TryGetInt64(out var seconds))
             try{scheduled=DateTimeOffset.FromUnixTimeSeconds(seconds);}catch(ArgumentOutOfRangeException){throw InvalidMetadata();}
-        return new(videoId,status,scheduled);
+        // release_timestamp can be a scheduled start. Only use the actual
+        // upload date from the existing full video response for a VOD.
+        return new(videoId,status,scheduled)
+        {
+            UploadedDate = status is "not_live" or "was_live"
+                ? VideoPublication.ReadDate(video, "upload_date", "yyyyMMdd") : null
+        };
     }
 
     public async Task<PlaybackResolution> ResolvePlaybackAsync(string url,int maxHeight,CancellationToken ct,bool incognito=false,string? subtitleLanguage=null,bool audioOnly=false,bool liveFromStart=false,bool verifiedVod=false)
@@ -1008,6 +1020,7 @@ public sealed record PreparedCaption(string Language,string Url);
 public sealed record PlaybackStatus(string VideoId,string LiveStatus,DateTimeOffset? ScheduledStart=null)
 {
     internal string? Title { get; init; }
+    internal string? UploadedDate { get; init; }
     public bool IsLive=>LiveStatus=="is_live";
     public bool IsUpcoming=>LiveStatus=="is_upcoming";
     public bool HasEnded=>LiveStatus is "post_live" or "was_live";

@@ -465,6 +465,7 @@ public partial class MainWindow : Window
         if(!preserveWatch){_watch.Reset();_historyWatch.Reset();_historyEventId=Guid.NewGuid().ToString("N");SelectPlaybackQueue(item);_autoplaySeen.Add(item.Id);}
         _lastValidPosition=start;_lastValidDuration=item.Duration??0;
         PlayingTitle.Text=item.Title;
+        RefreshDescriptionPublication();
         _playbackSetupFailed=false;
         ResetPlaybackDisplay();
         if(!preserveWatch){CommentsList.ItemsSource=null;SetCommentUiText(()=>UiText.T("댓글 보기를 누르면 불러옵니다.","Click Comments to load them.","「コメント」を押すと読み込みます。"));}
@@ -509,6 +510,7 @@ public partial class MainWindow : Window
             PreparedVideo? resolvedStream=null;
             LiveHlsMedia? liveStream=null;
             var selectedResolvedLive=false;
+            var resolvedUploadDate=usePrepared ? preparedPlayback!.Status!.UploadedDate : null;
             // A feed's is_live value may outlive the broadcast. Revalidate once
             // before choosing the live-only fragment transport; status lookup
             // already has a 45-second deadline and uses this load's account/token.
@@ -517,11 +519,15 @@ public partial class MainWindow : Window
                 var status=await _youtube.GetPlaybackStatusAsync(item.Url,token,playbackIncognito);
                 token.ThrowIfCancellationRequested();
                 if(AccountWorkBlocked || generation!=_videoGeneration || playbackAccount!=RatingAccountStamp || !ReferenceEquals(_videoCts,cts))return false;
-                item=ReplaceCurrentMetadata(item with
+                // A manual refresh can finish during the status lookup. Merge into
+                // the current occurrence so its channel and publication data survive.
+                if (_current is not {} activeItem || activeItem.Id != item.Id) return false;
+                item=ReplaceCurrentMetadata(activeItem with
                 {
                     LiveStatus=status.LiveStatus,
-                    Title=item.NeedsLinkTitle && status.Title is {} actualTitle?actualTitle:item.Title,
-                    NeedsLinkTitle=item.NeedsLinkTitle && status.Title is null
+                    UploadedDate=status.UploadedDate??activeItem.UploadedDate,
+                    Title=activeItem.NeedsLinkTitle && status.Title is {} actualTitle?actualTitle:activeItem.Title,
+                    NeedsLinkTitle=activeItem.NeedsLinkTitle && status.Title is null
                 });
                 playbackStatus=status.LiveStatus;
                 if(status.LiveStatus=="unknown")throw new InvalidDataException(UiText.T("영상 상태를 확인하지 못했습니다. 다시 열어 주세요.","Could not confirm the video status. Open it again.","動画の状態を確認できませんでした。開き直してください。"));
@@ -554,6 +560,7 @@ public partial class MainWindow : Window
                 preparedCaptions=stream.Live?.Captions??stream.Vod?.Captions??Array.Empty<PreparedCaption>();
                 audioOnly=requestedAudioOnly && !stream.Status.IsLive;
                 selectedResolvedLive=stream.Status.IsLive;
+                resolvedUploadDate=stream.Status.UploadedDate??resolvedUploadDate;
                 return stream;
             }
             if(AccountWorkBlocked || token.IsCancellationRequested || generation!=_videoGeneration || playbackAccount!=RatingAccountStamp)return false;
@@ -578,7 +585,12 @@ public partial class MainWindow : Window
                 knownNativeLive,audioOnly,fromStart,liveEdge?null:ResolveFromStartAsync);
             if(_closing || token.IsCancellationRequested || generation!=_videoGeneration)return false;
             _liveFromStartPlayback=usedFromStart;
-            if(selectedResolvedLive)item=ReplaceCurrentMetadata(item with{LiveStatus="is_live"});
+            if (_current is {} active && active.Id == item.Id)
+            {
+                if (selectedResolvedLive) item=ReplaceCurrentMetadata(active with{LiveStatus="is_live"});
+                else if (resolvedUploadDate is not null && active.UploadedDate is null && active.PublishedDate is null)
+                    item=ReplaceCurrentMetadata(active with{UploadedDate=resolvedUploadDate});
+            }
             _activeAudioOnly=audioOnly;RefreshAudioPlaybackUi();
             if(!audioOnly && QualityLoadButton.Visibility==Visibility.Collapsed && !QualityCombo.IsEnabled)ResetQualityDisplay(item);
             loadOwner=_player.CapturePlaybackOwner();

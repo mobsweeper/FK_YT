@@ -1,4 +1,4 @@
-# FK_YT 1.4.0
+# FK_YT 1.4.1
 
 **[한국어 안내](readme_KR.md)** · [English](README.md)
 
@@ -8,7 +8,7 @@ A personal YouTube viewer for Windows. Lists and a player, without keeping the Y
 
 The **portable ZIP** is recommended for Windows x64. Extract the entire ZIP to a new writable folder, then open `FK_YT.exe` inside the extracted `FK_YT` folder.
 
-[Portable ZIP](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.0/FK_YT-1.4.0-portable.zip) · [Windows x64 installer](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.0/FK_YT-1.4.0-Setup-x64.exe) · [SHA256SUMS.txt](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.0/SHA256SUMS.txt) · [GitHub release and patch notes](https://github.com/mobsweeper/FK_YT/releases/tag/v1.4.0)
+[Portable ZIP](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.1/FK_YT-1.4.1-portable.zip) · [Windows x64 installer](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.1/FK_YT-1.4.1-Setup-x64.exe) · [SHA256SUMS.txt](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.1/SHA256SUMS.txt) · [GitHub release and patch notes](https://github.com/mobsweeper/FK_YT/releases/tag/v1.4.1)
 
 ![FK_YT paused at 3:03 in INMU KING by YAJU-MC, with the man in the blue suit lying on the floor](assets/screenshots/inmu-king-en.png)
 
@@ -110,7 +110,7 @@ The portable and installer packages are self-contained Windows x64 builds.
 - Users **do not need to install .NET, Python, Deno, mpv, FFmpeg, or an SDK separately**. The required runtimes and tools are included in the app folder. Setup uses Windows' built-in 64-bit PowerShell.
 - Account connection uses Firefox or a Netscape-format cookie file you supply. Search and some playback also work without signing in.
 
-**The 1.4.0 portable and installed versions use the same app DLL and the same application source.** The installer adds `FK_YT.install-mode` to select each Windows user's data directory. The table lists the tools shipped with 1.4.0. Manually selected tool updates can differ from this table.
+**The 1.4.1 portable and installed versions use the same app DLL and the same application source.** The installer adds `FK_YT.install-mode` to select each Windows user's data directory. The table lists the tools shipped with 1.4.1. Manually selected tool updates can differ from this table.
 
 | Bundled component | Version / build | Purpose |
 | --- | --- | --- |
@@ -131,7 +131,7 @@ Build-only tools are **.NET SDK 10.0.402**, **7zr 26.04** for extraction, and **
 
 ### Portable and installer
 
-For the portable edition, [download the ZIP](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.0/FK_YT-1.4.0-portable.zip), extract it to a new writable folder, and open `FK_YT.exe` inside `FK_YT`. For a machine-wide installation, [download Setup](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.0/FK_YT-1.4.0-Setup-x64.exe), approve the administrator prompt, and open **FK_YT (System)** from Start when Setup closes. Both packages use the same app and playback tools.
+For the portable edition, [download the ZIP](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.1/FK_YT-1.4.1-portable.zip), extract it to a new writable folder, and open `FK_YT.exe` inside `FK_YT`. For a machine-wide installation, [download Setup](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.1/FK_YT-1.4.1-Setup-x64.exe), approve the administrator prompt, and open **FK_YT (System)** from Start when Setup closes. Both packages use the same app and playback tools.
 
 Setup checks each fixed payload file once with SHA-256 in protected staging, reuses directory-permission checks within each phase, and checks file paths, types and lengths during installation.
 
@@ -163,9 +163,9 @@ To delete your own installed-app data separately, fully exit FK_YT and remove yo
 
 ### Verify downloads and build from source
 
-In PowerShell, run `Get-FileHash -Algorithm SHA256 -LiteralPath '.\FK_YT-1.4.0-portable.zip'` and compare the result with the matching SHA-256 entry. For Setup, substitute `FK_YT-1.4.0-Setup-x64.exe`. The installer is supplied without a publisher code signature. [SHA256SUMS.txt](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.0/SHA256SUMS.txt) · [Release files](docs/RELEASE-1.4.0.md#release-files)
+In PowerShell, run `Get-FileHash -Algorithm SHA256 -LiteralPath '.\FK_YT-1.4.1-portable.zip'` and compare the result with the matching SHA-256 entry. For Setup, substitute `FK_YT-1.4.1-Setup-x64.exe`. The installer is supplied without a publisher code signature. [SHA256SUMS.txt](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.1/SHA256SUMS.txt) · [Release files](docs/RELEASE-1.4.1.md#release-files)
 
-The matching app and worker source is in `FK_YT-1.4.0-source.zip`. The NSIS installer implementation and build inputs are in `FK_YT-1.4.0-installer-source.zip`. [Build guide](docs/BUILD-1.4.0.md) · [Source and distribution guide](docs/RELEASE-1.4.0.md#source-and-build)
+The matching app and worker source is in `FK_YT-1.4.1-source.zip`. The NSIS installer implementation and build inputs are in `FK_YT-1.4.1-installer-source.zip`. [Build guide](docs/BUILD-1.4.1.md) · [Source and distribution guide](docs/RELEASE-1.4.1.md#source-and-build)
 
 ## 7. Basic usage
 
@@ -186,14 +186,14 @@ See [Mozilla's profile-management guide](https://support.mozilla.org/en-US/kb/pr
 ### Browse and play
 
 - Enter a search term or a YouTube video, channel, or playlist URL. Signing in enables account features such as personalized Home and subscriptions.
-- Choose **Grid view** or **List view** in the browse screen. FK_YT remembers the layout locally.
+- Choose **Grid view** or **List view** in the browse screen. FK_YT remembers the layout locally. Video cards show the publication date, a relative time such as “3 days ago,” or the upload date, in that order as available. The label is hidden for channel and playlist cards, upcoming and live broadcasts, and entries without timing information. Watch History shows your watch status in that space.
 - In the browse view, press **Ctrl+F** or click the find icon to search the titles and channel names already loaded in that view. The app highlights and scrolls to a matching card. In the find box, **Enter** moves to the next match and **Shift+Enter** moves to the previous one. **Esc** closes the box.
 - When the search bar is visible in the main window, **Ctrl+K** focuses it and **F1** opens the shortcut list. In the main player and popout, **K** toggles play/pause, **M** toggles mute, and **↑/↓** adjust volume by five points. Use **J/L** to seek back/forward 10 seconds where seeking is available. In the main player, **F** toggles fullscreen and **T** toggles theater mode.
 - Use **YouTube channel** in the sidebar to switch between channels belonging to the same Google account. Interface language is separate from YouTube's region setting.
 - Open a video or playlist to play it. Click a channel's name or avatar to browse its videos. Channel sorting and Home categories only show choices returned by the server.
 - The default quality is **Best quality (auto)**. A numeric choice sets a resolution ceiling. If a video lacks that resolution, playback selects an available quality at or below the ceiling.
 - Open **Subtitles ▾** to turn subtitles off or select creator-provided, automatically generated, or translated captions. Available languages depend on the video; English, Korean, and Japanese are prioritized in the list.
-- Click the title above the video to open the description. Click **Comments** to fetch comments in top or newest order.
+- Click the title above the video to open the description. When available, the date or relative time appears below the title in the description. Click **Comments** to fetch comments in top or newest order.
 - Right-click a video card and choose **Play next** or **Add to queue** to build your own queue. Enable next-video autoplay to keep playing through it. In the queue, focus a manually added item and use **Alt+↑/↓** to move it. Use **Undo remove** when it appears to restore the last item you removed. The manual queue lasts for the current session and clears when you exit or switch accounts, channels, or incognito mode.
 - Audio mode displays the current item's artwork when available. Use **Replay** when it appears after playback ends.
 - **Pop out** lets playback continue in its own window while you browse in the main window. Use **Return** to bring it back. Theater mode can keep comments/recommendations open. You can collapse and restore normal/theater controls. Fullscreen and pop-out controls hide when idle.
@@ -221,8 +221,8 @@ README.md              Bilingual repository landing README
 readme_KR.md            Korean guide
 readme_EN.md            English guide
 assets/screenshots/    App screenshots using sample data
-docs/RELEASE-1.4.0.md     Release files, hashes, installation, and source access
-docs/BUILD-1.4.0.md     Current app build instructions
+docs/RELEASE-1.4.1.md     Release files, hashes, installation, and source access
+docs/BUILD-1.4.1.md     Current app build instructions
 docs/RELEASE-1.3.1.md   Previous release record
 docs/BUILD-1.1.2.md     Previous build and release assembly instructions
 src/                    C# WPF app, player, account and storage services
@@ -232,11 +232,9 @@ dependencies.lock.json  Development tools and historical supplier runtime pins
 LICENSE / license.md    MIT license and distribution guidance
 ```
 
-`tools/`, `runtime/`, `dist/`, and `data/` are local build/runtime folders. The installer source is available in `FK_YT-1.4.0-installer-source.zip`. User data and personal backups are excluded from release files.
+`tools/`, `runtime/`, `dist/`, and `data/` are local build/runtime folders. The installer source is available in `FK_YT-1.4.1-installer-source.zip`. User data and personal backups are excluded from release files.
 
 ## 9. Limitations
-
-The 1.4.0 verification did not include online YouTube playback or signed-in account features.
 
 - **Authentication:** Expired cookies or additional authentication requirements may require reconnecting. The app does not bypass age, membership, or region restrictions. Handling an ordinary content warning does not substitute for signing in or verifying age.
 - **YouTube changes:** Some features depend on unofficial extraction paths. Site changes can break feeds, playback, comments, and history reporting.
@@ -280,9 +278,9 @@ See [yt-dlp's licensing explanation](https://github.com/yt-dlp/yt-dlp#licensing)
 
 The final mpv binary was built by FK_YT from the upstream commit with a build-identifying version-metadata change. FFmpeg is the MSYS2 UCRT64 build and its dependency cohort. These are not the historical shinchiro/Gyan binaries acquired by Bootstrap. Original and modification notices and build instructions are retained.
 
-The 1.4.0 app source ZIP contains the corresponding-source collection for the bundled yt-dlp 2026.11.23. The bundled mpv and FFmpeg use the two FK_YT-prepared media collections from v1.1.2. Download both **independent ZIPs** and extract part1, then part2, into the **same folder**. [1.4.0 app source](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.0/FK_YT-1.4.0-source.zip) · [Media part 1](https://github.com/mobsweeper/FK_YT/releases/download/v1.1.2/FK_YT_mpv-FFmpeg-part1.zip) · [Media part 2](https://github.com/mobsweeper/FK_YT/releases/download/v1.1.2/FK_YT_mpv-FFmpeg-part2.zip)
+The 1.4.1 app source ZIP contains the corresponding-source collection for the bundled yt-dlp 2026.11.23. The bundled mpv and FFmpeg use the two FK_YT-prepared media collections from v1.1.2. Download both **independent ZIPs** and extract part1, then part2, into the **same folder**. [1.4.1 app source](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.1/FK_YT-1.4.1-source.zip) · [Media part 1](https://github.com/mobsweeper/FK_YT/releases/download/v1.1.2/FK_YT_mpv-FFmpeg-part1.zip) · [Media part 2](https://github.com/mobsweeper/FK_YT/releases/download/v1.1.2/FK_YT_mpv-FFmpeg-part2.zip)
 
-The 1.4.0 distribution guide lists the app and installer source, checksums, and source for the bundled tools. Source downloads are available without an additional fee. Keep matching source accessible alongside the binaries when redistributing. The v1.1.2 source map records the two retained media ZIPs and their checksums. [1.4.0 distribution guide](docs/RELEASE-1.4.0.md#corresponding-source) · [v1.1.2 source map](docs/SOURCE-ACCESS-1.1.2.txt) · [Supplemental notices](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.0/LICENSES-SUPPLEMENT.txt)
+The 1.4.1 distribution guide lists the app and installer source, checksums, and source for the bundled tools. Source downloads are available without an additional fee. Keep matching source accessible alongside the binaries when redistributing. The v1.1.2 source map records the two retained media ZIPs and their checksums. [1.4.1 distribution guide](docs/RELEASE-1.4.1.md#corresponding-source) · [v1.1.2 source map](docs/SOURCE-ACCESS-1.1.2.txt) · [Supplemental notices](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.1/LICENSES-SUPPLEMENT.txt)
 
 For the earlier media-source publication, distributor metadata and broken links were repaired, and six legal-notice files were added with their provenance recorded. Four macOS-only crate archives unused by the native Windows build were excluded; upstream cross-platform locks remain intact. Unrecoverable historical URL fields are marked unknown. See the [original licensing record](docs/LICENSING-1.1.md).
 

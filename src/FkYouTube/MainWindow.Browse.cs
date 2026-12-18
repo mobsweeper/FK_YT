@@ -82,7 +82,11 @@ public sealed class VideoCardDetailConverter : IValueConverter
     public object Convert(object value,Type targetType,object parameter,CultureInfo culture)
     {
         if(value is not VideoItem item)return "";
-        return item.LocalDetailFactory?.Invoke()??item.LocalDetail??(item.ViewCount is { } views?UiText.F("조회 {0:N0}회","{0:N0} views","{0:N0} 回視聴",views):"");
+        if ((item.LocalDetailFactory?.Invoke() ?? item.LocalDetail) is {} local) return local;
+        var published = item.PublishedLabel;
+        if (item.ViewCount is not {} views) return published;
+        var count = UiText.F("조회 {0:N0}회","{0:N0} views","{0:N0} 回視聴",views);
+        return published.Length == 0 ? count : $"{count} · {published}";
     }
 
     public object ConvertBack(object value,Type targetType,object parameter,CultureInfo culture)=>Binding.DoNothing;

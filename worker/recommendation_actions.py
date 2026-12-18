@@ -165,30 +165,36 @@ def validate_feedback_actions(endpoints):
 
 
 class RecommendationSession:
-    def __init__(self, ydl, account_context=None):
+    def __init__(self, ydl, account_context=None, *, search=False):
         self.ie = ydl.get_info_extractor("YoutubeTab")
         self.account_context = copy.deepcopy(account_context)
         self.config = None
         self.data = None
-        self._wrap_renderers()
+        self._wrap_renderers(self.ie)
+        if search:
+            # ytsearchall uses a separate instance. Both flat extractors drop
+            # publication labels; keep search feedback handling unchanged.
+            search_ie = ydl.get_info_extractor("YoutubeSearch")
+            if search_ie is not self.ie:
+                self._wrap_renderers(search_ie)
         self._wrap_config()
 
-    def _wrap_renderers(self):
+    def _wrap_renderers(self, extractor):
         for method_name in ("_extract_video", "_extract_lockup_view_model"):
-            original = getattr(self.ie, method_name)
+            original = getattr(extractor, method_name)
 
             def wrapper(renderer, *args, _original=original, **kwargs):
                 from channel_metadata import enrich_entry
                 result = _original(renderer, *args, **kwargs)
-                result = enrich_entry(result, renderer)
-                if isinstance(result, Mapping):
+                result = enrich_entry(result, renderer, include_channel=extractor is self.ie)
+                if extractor is self.ie and isinstance(result, Mapping):
                     endpoints = extract_feedback_actions(renderer)
                     if endpoints:
                         result = dict(result)
                         result["_recommendation_endpoints"] = endpoints
                 return result
 
-            setattr(self.ie, method_name, wrapper)
+            setattr(extractor, method_name, wrapper)
 
     def _wrap_config(self):
         original_data = self.ie._extract_data
@@ -239,8 +245,8 @@ class RecommendationSession:
         return True
 
 
-def install_recommendation_support(ydl, account_context=None):
+def install_recommendation_support(ydl, account_context=None, *, search=False):
     # Fixture factories need no yt-dlp package, browser, or account access.
     if not callable(getattr(ydl, "get_info_extractor", None)):
         return None
-    return RecommendationSession(ydl, account_context)
+    return RecommendationSession(ydl, account_context, search=search)

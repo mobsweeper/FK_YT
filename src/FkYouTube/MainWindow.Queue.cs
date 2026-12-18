@@ -75,6 +75,7 @@ public partial class MainWindow
     {
         var previous=_current;
         _current=updated;
+        RefreshDescriptionPublication();
         if(previous?.Title!=updated.Title)
         {
             PlayingTitle.Text=updated.Title;
@@ -311,12 +312,26 @@ public partial class MainWindow
             var result=await _youtube.GetRelatedPageAsync(item.Url,cts.Token,_settings.Incognito);var items=result.Items;
             if(_closing || cts.IsCancellationRequested || generation!=_videoMetadataGeneration || _current?.Id!=item.Id)return;
             ApplyVideoRating(result.Rating,item,generation,ratingAccount,ratingRevision);
-            if(!_ratingsAccountBusy && ratingAccount==RatingAccountStamp)SetVideoDescription(result.Description??string.Empty);
+            var updated = _current;
+            if(!_ratingsAccountBusy && ratingAccount==RatingAccountStamp)
+            {
+                SetVideoDescription(result.Description??string.Empty);
+                if (result.PublishedDate is not null || result.PublishedText is not null || result.UploadedDate is not null)
+                    updated = updated with
+                    {
+                        PublishedDate = result.PublishedDate ?? updated.PublishedDate,
+                        PublishedText = result.PublishedText ?? updated.PublishedText,
+                        UploadedDate = result.UploadedDate ?? updated.UploadedDate
+                    };
+            }
             if(result.Channel is {} owner && YouTubeService.TryChannelUrl(owner.Url,out var channelUrl))
             {
-                var previous=_current;
-                ReplaceCurrentMetadata(previous with{Channel=string.IsNullOrWhiteSpace(owner.Title)?previous.Channel:owner.Title,
-                    ChannelId=string.IsNullOrWhiteSpace(owner.Id)?previous.ChannelId:owner.Id,ChannelUrl=channelUrl,ChannelThumbnail=owner.Thumbnail??previous.ChannelThumbnail});
+                updated=updated with{Channel=string.IsNullOrWhiteSpace(owner.Title)?updated.Channel:owner.Title,
+                    ChannelId=string.IsNullOrWhiteSpace(owner.Id)?updated.ChannelId:owner.Id,ChannelUrl=channelUrl,ChannelThumbnail=owner.Thumbnail??updated.ChannelThumbnail};
+            }
+            if (updated != _current)
+            {
+                ReplaceCurrentMetadata(updated);
                 _lastSavedKey="";UpdatePlayingChannel(_current);
             }
             _relatedItems.Clear();var seen=new HashSet<string>();

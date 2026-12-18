@@ -18,7 +18,8 @@ from recommendation_actions import (ACTIONS, RecommendationError, extract_feedba
 from youtube_session import (DiscardOutput, SessionError, create_youtube_dl, selected_ydl_options,
                              validate_account_context)
 from shorts_feed import ShortsFeed, ShortsFeedError
-from channel_metadata import channel_url, enrich_entry, thumbnail_candidate as _thumbnail_candidate
+from channel_metadata import (channel_url, enrich_entry, publication_fields,
+                              thumbnail_candidate as _thumbnail_candidate)
 
 
 MAX_BATCH = 90
@@ -283,6 +284,7 @@ def normalize_entry(entry):
         "viewCount": number_or_none(entry.get("view_count"), integer=True),
         "kind": kind,
         "liveStatus": live_status,
+        **(publication_fields(entry) if kind == "video" else {}),
         # The pinned YouTubeTab extractor resolves both old and new members
         # badge styles into this field while leaving public/unknown items alone.
         "membersOnly": kind == "video" and entry.get("availability") == "subscriber_only",
@@ -378,7 +380,8 @@ class FeedWorker:
         self.ydl = (quiet_call(self.factory, options, self.account_context) if self.using_default_factory
                     else quiet_call(self.factory, options))
         self.recommendation_session = quiet_call(
-            install_recommendation_support, self.ydl, self.account_context)
+            install_recommendation_support, self.ydl, self.account_context,
+            search=self.source.startswith("search:"))
         if self.navigation_factory is not None:
             self.navigator = self.navigation_factory(self.ydl, self.source, url, self.account_context)
         elif self.using_default_factory:

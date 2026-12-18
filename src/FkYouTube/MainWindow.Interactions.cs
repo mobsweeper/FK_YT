@@ -91,10 +91,18 @@ public partial class MainWindow
     {
         _currentDescription = text;
         _descriptionFailed = failed;
+        RefreshDescriptionPublication();
         if (DescriptionText is null) return;
         DescriptionText.Text = failed ? UiText.T("영상 설명을 불러오지 못했습니다. 새로고침 후 다시 확인해 주세요.","Could not load the video description. Refresh and try again.","動画の説明を読み込めませんでした。更新してからもう一度確認してください。") :
             text is null ? UiText.T("설명을 불러오는 중입니다…","Loading description…","説明を読み込み中…") :
             string.IsNullOrWhiteSpace(text) ? UiText.T("이 영상에는 설명이 없습니다.","This video has no description.","この動画には説明がありません。") : text;
+    }
+
+    private void RefreshDescriptionPublication()
+    {
+        if (DescriptionPublished is null) return;
+        DescriptionPublished.Text = _current?.DescriptionPublishedLabel ?? "";
+        DescriptionPublished.Visibility = DescriptionPublished.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void CloseDescriptionPopup()
@@ -117,6 +125,7 @@ public partial class MainWindow
     {
         e.Handled = true;
         if (_closing || _ratingsAccountBusy || _current is null) return;
+        RefreshDescriptionPublication();
         DescriptionPopup.IsOpen = !DescriptionPopup.IsOpen;
     }
 

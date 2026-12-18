@@ -1,23 +1,23 @@
-FK_YT 1.4.0 · Windows x64 user guide
+FK_YT 1.4.1 · Windows x64 user guide
 
 Start
 
-1. Download FK_YT-1.4.0-portable.zip from the release page below.
+1. Download FK_YT-1.4.1-portable.zip from the release page below.
 2. Extract the whole ZIP into a new writable folder. Open FK_YT and double-click FK_YT.exe.
 3. Enter a search term or paste a YouTube URL, then choose a result to play it. For subscriptions or personalized Home, connect a dedicated YouTube Firefox profile in Settings · Sign in.
 
-The optional machine-wide installer is FK_YT-1.4.0-Setup-x64.exe. Approve the administrator prompt, complete Setup, then open FK_YT (System) from Start. Both packages include the app's runtime and playback tools. Keep the files together after extraction or install.
+The optional machine-wide installer is FK_YT-1.4.1-Setup-x64.exe. Approve the administrator prompt, complete Setup, then open FK_YT (System) from Start. Both packages include the app's runtime and playback tools. Keep the files together after extraction or install.
 
-https://github.com/mobsweeper/FK_YT/releases/tag/v1.4.0
+https://github.com/mobsweeper/FK_YT/releases/tag/v1.4.1
 The release page lists the downloads, SHA256SUMS.txt, and patch notes.
 
 Browse and play
 
-• Switch between Grid view and List view in the browse view. FK_YT remembers your layout locally.
+• Switch between Grid view and List view in the browse view. FK_YT remembers your layout locally. Video cards show the publication date, a relative time such as “3 days ago,” or the upload date, in that order as available. Watch History shows your watch status in that space.
 • In the browse view, press Ctrl+F or click the find icon to search the titles and channel names already loaded in that view. The app highlights and scrolls to a matching card. In the find box, Enter moves to the next match and Shift+Enter moves to the previous one. Esc closes the box.
 • When the search bar is visible in the main window, Ctrl+K focuses it and F1 opens the shortcut list.
 • In the main player and popout, K toggles play/pause, M toggles mute, and ↑/↓ adjust volume by five points. J/L seek back/forward 10 seconds when the current media supports seeking. In the main player, F toggles fullscreen and T toggles theater mode.
-• Click the title above the video to open the description.
+• Click the title above the video to open the description. When available, the date or relative time appears below the title.
 • Audio mode shows the current item's artwork when available. Use Replay when it appears after playback ends.
 • During non-live playback, including audio-only playback, use the timestamp button or Ctrl+Shift+C to copy a clean video URL with the current position in whole seconds. To play a regular video from that time, paste the link into FK_YT’s search box and open it. Share copies the plain video URL.
 • Right-click a video card and select Play next or Add to queue. With a manually added row focused in the queue, Alt+↑/↓ moves it. Use Undo remove when it appears to restore the last removal. The manual queue lasts for the current session. Exiting or switching the account, channel, or incognito mode clears it.

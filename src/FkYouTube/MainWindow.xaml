@@ -1058,6 +1058,7 @@
                   <StackPanel>
                     <TextBlock Text="{local:Loc Ko='영상 설명', En='Video description', Ja='動画の説明'}" Foreground="{StaticResource Accent}" FontSize="12" FontWeight="SemiBold"/>
                     <TextBlock Text="{Binding ElementName=PlayingTitle,Path=Text}" Margin="0,5,0,0" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="DescriptionPublished" Visibility="Collapsed" Margin="0,5,0,0" FontSize="12" Foreground="{StaticResource Muted}"/>
                   </StackPanel>
                 </DockPanel>
                 <ScrollViewer x:Name="DescriptionScroll" Grid.Row="1" MaxHeight="340" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -1335,24 +1336,36 @@
                             </Style>
                           </TextBlock.Style>
                         </TextBlock>
-                        <Button Tag="{Binding}" Click="Channel_Click" IsEnabled="{Binding CanOpenChannel}" Style="{StaticResource ChannelLinkButtonStyle}" Margin="0,2,3,0">
-                          <Grid>
-                            <Grid.ColumnDefinitions>
-                              <ColumnDefinition Width="Auto"/>
-                              <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Grid Width="18" Height="18" Margin="0,0,6,0">
-                              <Ellipse Fill="#293238"/>
-                              <TextBlock Text="{Binding ChannelInitial}" Foreground="{StaticResource Muted}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                              <controls:ThumbnailImage Url="{Binding ChannelThumbnail}" Stretch="UniformToFill">
-                                <controls:ThumbnailImage.Clip>
-                                  <EllipseGeometry Center="9,9" RadiusX="9" RadiusY="9"/>
-                                </controls:ThumbnailImage.Clip>
-                              </controls:ThumbnailImage>
+                        <DockPanel Margin="0,2,3,0">
+                          <TextBlock x:Name="QueuePublished" DockPanel.Dock="Right" Text="{local:LocValue Path=PublishedLabel}"
+                                     VerticalAlignment="Center" Foreground="{StaticResource Muted}" FontSize="11" Margin="6,0,1,0">
+                            <TextBlock.Style>
+                              <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                  <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+                                </Style.Triggers>
+                              </Style>
+                            </TextBlock.Style>
+                          </TextBlock>
+                          <Button Tag="{Binding}" Click="Channel_Click" IsEnabled="{Binding CanOpenChannel}" Style="{StaticResource ChannelLinkButtonStyle}">
+                            <Grid>
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                              </Grid.ColumnDefinitions>
+                              <Grid Width="18" Height="18" Margin="0,0,6,0">
+                                <Ellipse Fill="#293238"/>
+                                <TextBlock Text="{Binding ChannelInitial}" Foreground="{StaticResource Muted}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <controls:ThumbnailImage Url="{Binding ChannelThumbnail}" Stretch="UniformToFill">
+                                  <controls:ThumbnailImage.Clip>
+                                    <EllipseGeometry Center="9,9" RadiusX="9" RadiusY="9"/>
+                                  </controls:ThumbnailImage.Clip>
+                                </controls:ThumbnailImage>
+                              </Grid>
+                              <TextBlock Grid.Column="1" Text="{local:LocValue Path=Channel, Converter={StaticResource ChannelNameConverter}}" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center"/>
                             </Grid>
-                            <TextBlock Grid.Column="1" Text="{local:LocValue Path=Channel, Converter={StaticResource ChannelNameConverter}}" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center"/>
-                          </Grid>
-                        </Button>
+                          </Button>
+                        </DockPanel>
                       </StackPanel>
                     </Border>
                   </DataTemplate>

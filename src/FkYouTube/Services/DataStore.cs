@@ -181,10 +181,30 @@ public sealed class DataStore
         using var db=Open(); using var c=db.CreateCommand();
         c.CommandText="""
           INSERT INTO history(account,video_id,metadata,position,duration,updated,sync_status) VALUES($a,$v,$m,$p,$d,$t,'local')
-          ON CONFLICT(account,video_id) DO UPDATE SET metadata=$m,position=$p,duration=$d,updated=$t;
+          ON CONFLICT(account,video_id) DO UPDATE SET
+            metadata=CASE WHEN NOT json_valid(history.metadata) THEN $m
+              ELSE json_set($m,
+                '$.publishedDate', coalesce($published,
+                  CASE WHEN json_extract(history.metadata,'$.publishedDate') GLOB '????-??-??'
+                    THEN json_extract(history.metadata,'$.publishedDate') END),
+                '$.uploadedDate', coalesce($uploaded,
+                  CASE WHEN json_extract(history.metadata,'$.uploadedDate') GLOB '????-??-??'
+                    THEN json_extract(history.metadata,'$.uploadedDate') END))
+              END,
+            position=$p,duration=$d,updated=$t;
           """;
         c.Parameters.AddWithValue("$a",account); c.Parameters.AddWithValue("$v",video.Id);
-        c.Parameters.AddWithValue("$m",JsonSerializer.Serialize(video with{RecommendationActions=null},JsonDefaults.Options));
+        // A later list can lack either calendar date. Retain only those two
+        // fields from the same account/video, never an age such as "3 hours ago".
+        var metadata = video with
+        {
+            RecommendationActions = null, PublishedText = null,
+            PublishedDate = VideoPublication.ParseDate(video.PublishedDate).HasValue ? video.PublishedDate : null,
+            UploadedDate = VideoPublication.ParseDate(video.UploadedDate).HasValue ? video.UploadedDate : null
+        };
+        c.Parameters.AddWithValue("$published",(object?)metadata.PublishedDate ?? DBNull.Value);
+        c.Parameters.AddWithValue("$uploaded",(object?)metadata.UploadedDate ?? DBNull.Value);
+        c.Parameters.AddWithValue("$m",JsonSerializer.Serialize(metadata,JsonDefaults.Options));
         c.Parameters.AddWithValue("$p",position); c.Parameters.AddWithValue("$d",double.IsFinite(duration)?duration:0);
         c.Parameters.AddWithValue("$t",DateTimeOffset.UtcNow.ToString("O")); c.ExecuteNonQuery();
     }

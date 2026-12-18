@@ -23,7 +23,7 @@ import sys
 import urllib.parse
 
 from feed_worker import normalize_entry
-from channel_metadata import enrich_entry, watch_owner
+from channel_metadata import enrich_entry, publication_fields, watch_owner
 from youtube_session import (QuietLogger, SessionError, account_api_headers,
                              close_without_cookie_save, configure_ytcfg,
                              create_youtube_dl, quiet_call, validate_account_context)
@@ -97,11 +97,7 @@ def _bounded_description(value):
     return "".join(result)
 
 
-def parse_description(response, video_id):
-    """Read only the current video's full description, without extra queries."""
-    current_id = _at(response, "currentVideoEndpoint", "watchEndpoint", "videoId")
-    if current_id is not None and current_id != video_id:
-        return None
+def _description_items(response):
     # Pinned YoutubeIE uses this full body as its watch-next metadata fallback.
     # Do not walk other panels, nested recommendations, or entity mutations.
     panels = _mapping(response).get("engagementPanels")
@@ -112,14 +108,43 @@ def parse_description(response, video_id):
                     and panel.get("targetId") != "engagement-panel-structured-description"):
                 continue
             items = _at(panel, "content", "structuredDescriptionContentRenderer", "items")
-            if not isinstance(items, list):
-                continue
-            for item in items[:64]:
-                body = _mapping(_mapping(item).get("expandableVideoDescriptionBodyRenderer"))
-                for key in ("attributedDescriptionBodyText", "descriptionBodyText"):
-                    description = _bounded_description(body.get(key))
-                    if description is not None:
-                        return description
+            if isinstance(items, list):
+                yield from items[:64]
+
+
+def parse_publication(response, video_id):
+    """Read only the primary watch date and the structured description header."""
+    current_id = _at(response, "currentVideoEndpoint", "watchEndpoint", "videoId")
+    if current_id is not None and current_id != video_id:
+        return {}
+
+    def first_renderer(items, key):
+        for item in items:
+            renderer = _mapping(item).get(key)
+            if isinstance(renderer, Mapping):
+                return renderer
+        return {}
+
+    contents = _at(response, "contents", "twoColumnWatchNextResults", "results", "results", "contents")
+    primary = first_renderer(contents[:64] if isinstance(contents, list) else (), "videoPrimaryInfoRenderer")
+    header = first_renderer(_description_items(response), "videoDescriptionHeaderRenderer")
+    if (any(source.get("videoId", video_id) != video_id for source in (primary, header))
+            or _at(primary, "viewCount", "videoViewCountRenderer", "isLive")):
+        return {}
+    return publication_fields(header, primary, texts=(primary.get("dateText"), primary.get("relativeDateText")))
+
+
+def parse_description(response, video_id):
+    """Read only the current video's full description, without extra queries."""
+    current_id = _at(response, "currentVideoEndpoint", "watchEndpoint", "videoId")
+    if current_id is not None and current_id != video_id:
+        return None
+    for item in _description_items(response):
+        body = _mapping(_mapping(item).get("expandableVideoDescriptionBodyRenderer"))
+        for key in ("attributedDescriptionBodyText", "descriptionBodyText"):
+            description = _bounded_description(body.get(key))
+            if description is not None:
+                return description
     contents = _at(response, "contents", "twoColumnWatchNextResults", "results", "results", "contents")
     if isinstance(contents, list):
         for item in contents[:64]:
@@ -549,6 +574,7 @@ def load_related(request, *, factory=None):
         seen_ids, seen_tokens = {video_id}, set()
         result_items, token, owner = [], None, None
         description = None
+        publication = {}
         rating = {"value": "unknown", "canRate": False}
         for page in range(MAX_PAGES):
             if page > 0:
@@ -560,9 +586,10 @@ def load_related(request, *, factory=None):
                 owner = watch_owner(response)
                 rating = parse_rating(response, video_id, authenticated=authenticated)
                 description = parse_description(response, video_id)
+                publication = parse_publication(response, video_id)
             items, token, scoped = parse_recommendations(response, extractor, continuation=page > 0)
             if not scoped:
-                if page == 0 and owner is None and description is None:
+                if page == 0 and owner is None and description is None and not publication:
                     raise RelatedFeedError("unavailable")
                 token = None
                 break
@@ -575,7 +602,7 @@ def load_related(request, *, factory=None):
                 break
             query = {"continuation": token}
         result = {"type": "related", "sourceVideoId": video_id, "source": "youtube-next",
-                  "items": result_items[:limit], "channel": owner, "rating": rating,
+                  "items": result_items[:limit], "channel": owner, "rating": rating, **publication,
                   "hasMore": len(result_items) > limit or bool(token and token not in seen_tokens)}
         if description is not None:
             result["description"] = description
