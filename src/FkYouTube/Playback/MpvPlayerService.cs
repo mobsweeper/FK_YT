@@ -361,6 +361,7 @@ public sealed class MpvPlayerService : IAsyncDisposable
             }
             // Stop the previous extractor before changing global hook options.
             await SendAsync(session, new object[] { "stop" }, cancellationToken).ConfigureAwait(false);
+            PreparedVideo? directVodBackup=null;
             if(resolvePlayback is not null)
             {
                 // Resolve after claiming this generation and stopping its previous
@@ -381,6 +382,7 @@ public sealed class MpvPlayerService : IAsyncDisposable
                 if(status.IsLive ? (resolution.Live is null && resolveFromStart is null) || resolution.Vod is not null : resolution.Vod is null || resolution.Live is not null)
                     throw new InvalidDataException(UiText.T("영상 응답 형식이 올바르지 않습니다. 다시 시도해 주세요.","The video response is invalid. Try again.","動画の応答形式が正しくありません。もう一度お試しください。"));
                 resolvedStream=resolution.Vod;liveStream=resolution.Live;liveRequest=status.IsLive;
+                if(!liveRequest && !audioOnly)directVodBackup=resolution.DirectVodBackup;
                 liveFromStart=liveRequest && resolveFromStart is not null;
                 if(liveFromStart)liveStream=null;
                 if(liveRequest && audioOnly)
@@ -458,40 +460,64 @@ public sealed class MpvPlayerService : IAsyncDisposable
             // Neither a cached VOD resume position nor an explicit numeric seek
             // is an origin for an already-known rolling live timeline.
             if(liveRequest)options.Remove("start");
-            if (liveStream is not null)
-            {
-                AddHttpHeaders(options,liveStream.Headers);
-            }
-            else if (resolvedStream is not null)
-            {
-                AddHttpHeaders(options, resolvedStream.Headers);
-                AddHttpChunkOptions(options, resolvedStream.HttpChunkSize);
-            }
+            if (liveStream is not null) AddHttpHeaders(options,liveStream.Headers);
             await ApplyPlaybackPreferencesAsync(session, cancellationToken).ConfigureAwait(false);
-            PauseIntent.State? submittedPause=null;
-            await SendAsync(session, new object[] { "loadfile", playbackSource, "replace", -1, options }, cancellationToken,
-                beforeWrite:()=>
-                {
-                    submittedPause=pauseIntent?.Capture();
-                    options["pause"]=(submittedPause?.Paused??startPaused)?"yes":"no";
-                    // Start the finite consumer-connection budget only when the
-                    // load command is ready to write, after prior settings IPC.
-                    if(liveFromStart)session.LiveFromStart?.BeginConnect();
-                }).ConfigureAwait(false);
-            if(submittedPause is {} acceptedPause)pauseIntent!.Confirm(acceptedPause);
-            var playlist = await SendAsync(session, new object[] { "get_property", "playlist" }, cancellationToken).ConfigureAwait(false);
-            long? entry = null;
-            if (playlist is { ValueKind: JsonValueKind.Array } list)
+            long? entry;
+            while(true)
             {
-                foreach (var item in list.EnumerateArray())
-                    if (item.TryGetProperty("filename", out var filename) && filename.GetString() == playbackSource && item.TryGetProperty("id", out var id) && id.TryGetInt64(out var candidate)) { entry = candidate; break; }
+                var fileOptions=new Dictionary<string,string>(options);
+                if(resolvedStream is not null)
+                {
+                    AddHttpHeaders(fileOptions,resolvedStream.Headers);
+                    AddHttpChunkOptions(fileOptions,resolvedStream.HttpChunkSize);
+                }
+                var guarded=!audioOnly && !liveRequest && IsVodPlaylist(resolvedStream?.MediaUrl);
+                await SetOpeningWatchAsync(session,guarded,cancellationToken).ConfigureAwait(false);
+                var stamp=Interlocked.Read(ref session.SkippedHlsStarts);
+                PauseIntent.State? submittedPause=null;
+                await SendAsync(session, new object[] { "loadfile", playbackSource, "replace", -1, fileOptions }, cancellationToken,
+                    beforeWrite:()=>
+                    {
+                        submittedPause=pauseIntent?.Capture();
+                        fileOptions["pause"]=guarded || (submittedPause?.Paused??startPaused)?"yes":"no";
+                        if(liveFromStart)session.LiveFromStart?.BeginConnect();
+                    }).ConfigureAwait(false);
+                if(!guarded && submittedPause is {} acceptedPause)pauseIntent!.Confirm(acceptedPause);
+                var playlist=await SendAsync(session,["get_property","playlist"],cancellationToken).ConfigureAwait(false);
+                entry=null;
+                if(playlist is {ValueKind:JsonValueKind.Array} list)
+                    foreach(var item in list.EnumerateArray())
+                        if(item.TryGetProperty("filename",out var filename) && filename.GetString()==playbackSource &&
+                            item.TryGetProperty("id",out var id) && id.TryGetInt64(out var candidate)){entry=candidate;break;}
+                if(entry is null)throw new InvalidOperationException("mpv did not retain the requested playlist entry.");
+                if(!guarded)break;
+
+                // Do not map this entry to the user-visible generation until its
+                // opening is known. A broken timeline must never reach history.
+                var loaded=await WaitForVodOpeningAsync(session,entry.Value,stamp,cancellationToken).ConfigureAwait(false);
+                await SetOpeningWatchAsync(session,false,cancellationToken).ConfigureAwait(false);
+                if(Interlocked.Read(ref session.SkippedHlsStarts)==stamp)
+                {
+                    if(loaded)await ApplyOpeningPauseAsync(session,startPaused,pauseIntent,cancellationToken).ConfigureAwait(false);
+                    break;
+                }
+                await SendAsync(session,["stop"],cancellationToken).ConfigureAwait(false);
+                if(directVodBackup is null)
+                    throw new IOException(UiText.T("영상의 첫 구간을 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.",
+                        "The opening segment was unavailable. Try again later.","動画の冒頭を読み込めませんでした。しばらくしてからお試しください。"));
+                // Only one retry, at the same absolute start, with the extractor's
+                // original direct selection from this very same verified response.
+                resolvedStream=directVodBackup;
+                directVodBackup=null;
+                playbackSource=ValidateDirectMedia(resolvedStream);
             }
-            if (entry is null) throw new InvalidOperationException("mpv did not retain the requested playlist entry.");
             Interlocked.Exchange(ref session.DirectEntry, resolvedStream is not null || liveStream is not null || liveFromStart ? entry.Value : -1);
             JsonElement? ended = null;
             lock (_stateLock)
             {
                 _entryGenerations[entry.Value] = generation;
+                if(resolvedStream?.DirectHeight is int recoveredHeight)
+                    SetSnapshotLocked(_snapshot with{RecoveredVodHeight=recoveredHeight});
                 if (_loadedEntries.Contains(entry.Value)) SetSnapshotLocked(_snapshot with { Loaded = true, HasEverLoaded = true, Buffering = false, CanReleaseCookies = resolvedStream is not null || liveStream is not null || liveFromStart });
                 if (_endedEntries.TryGetValue(entry.Value, out var end)) ended = end;
                 // Retain a bounded amount of old IDs so delayed end-file events remain distinguishable.
@@ -537,6 +563,63 @@ public sealed class MpvPlayerService : IAsyncDisposable
         finally { _loadGate.Release(); }
     }
 
+    private static bool IsVodPlaylist(string? url)=>url?.StartsWith(
+        "https://manifest.googlevideo.com/api/manifest/hls_playlist/",StringComparison.Ordinal)==true;
+
+    // The bundled demuxer reports a skipped opening as a warning and *still*
+    // emits file-loaded. Watch only while opening HLS. Never keep raw log data.
+    private async Task SetOpeningWatchAsync(Session session,bool enable,CancellationToken ct)
+    {
+        if(session.WatchingHls==enable)return;
+        await SendAsync(session,["request_log_messages",enable?"warn":"no"],ct).ConfigureAwait(false);
+        session.WatchingHls=enable;
+    }
+
+    // Retiring a speculative entry must not stop the current video just because
+    // a diagnostic subscription could not be released. Retry on the next load.
+    private async Task ReleaseOpeningWatchAsync(Session session)
+    {
+        if(!session.WatchingHls || session.Token.IsCancellationRequested)return;
+        try{await SetOpeningWatchAsync(session,false,CancellationToken.None).ConfigureAwait(false);}
+        catch(Exception ex)when(ex is IOException or OperationCanceledException or ObjectDisposedException or MpvCommandException)
+        { /* The next load or session shutdown also retires the subscription. */ }
+    }
+
+    private async Task<bool> WaitForVodOpeningAsync(Session session,long entry,long stamp,CancellationToken ct)
+    {
+        TaskCompletionSource<bool> ready;
+        lock(_stateLock)
+        {
+            if(!ReferenceEquals(_session,session))throw new IOException("mpv is disconnected.");
+            if(_endedEntries.ContainsKey(entry) || Interlocked.Read(ref session.SkippedHlsStarts)!=stamp)return false;
+            if(_loadedEntries.Contains(entry))return true;
+            ready=session.FileReady.GetOrAdd(entry,_=>new(TaskCreationOptions.RunContinuationsAsynchronously));
+            session.OpeningReady=ready;
+        }
+        try
+        {
+            using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct,session.Token);
+            deadline.CancelAfter(TimeSpan.FromSeconds(30));
+            return await ready.Task.WaitAsync(deadline.Token).ConfigureAwait(false);
+        }
+        catch(OperationCanceledException)when(!ct.IsCancellationRequested)
+        {throw new IOException(MediaFailureMessage);}
+        finally
+        {
+            lock(_stateLock)session.OpeningReady=null;
+            session.FileReady.TryRemove(new KeyValuePair<long,TaskCompletionSource<bool>>(entry,ready));
+        }
+    }
+
+    private async Task ApplyOpeningPauseAsync(Session session,bool startPaused,PauseIntent? pauseIntent,CancellationToken ct)
+    {
+        var pauseCommand=new object[]{"set_property","pause",startPaused};
+        PauseIntent.State? submittedPause=null;
+        await SendAsync(session,pauseCommand,ct,
+            beforeWrite:()=>{submittedPause=pauseIntent?.Capture();pauseCommand[2]=submittedPause?.Paused??startPaused;}).ConfigureAwait(false);
+        if(submittedPause is {} acceptedPause)pauseIntent!.Confirm(acceptedPause);
+    }
+
     private bool IsCurrentLoad(Session session,long generation)
     {lock(_stateLock)return ReferenceEquals(_session,session) && _snapshot.MediaGeneration==generation;}
 
@@ -561,6 +644,7 @@ public sealed class MpvPlayerService : IAsyncDisposable
         if (!(resolvedMediaUrl.StartsWith("edl://", StringComparison.Ordinal) ||
             Uri.TryCreate(resolvedMediaUrl, UriKind.Absolute, out var media) && media.Scheme == Uri.UriSchemeHttps) || resolvedMediaUrl.IndexOfAny(['\r', '\n', '\0']) >= 0)
             throw new ArgumentException("A resolved media URL is required.", nameof(resolvedMediaUrl));
+        var watchOpening=!audioOnly && IsVodPlaylist(resolvedMediaUrl);
         resolvedMediaUrl = DirectMediaSource(resolvedMediaUrl);
         await _loadGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         Session? session = null;
@@ -598,6 +682,9 @@ public sealed class MpvPlayerService : IAsyncDisposable
             AddCacheOptions(options,false);
             if (httpHeaders is not null) AddHttpHeaders(options, httpHeaders);
             AddHttpChunkOptions(options, httpChunkSize);
+            cancellationToken.ThrowIfCancellationRequested();
+            await SetOpeningWatchAsync(session,watchOpening,CancellationToken.None).ConfigureAwait(false);
+            long? openingStamp=watchOpening?Interlocked.Read(ref session.SkippedHlsStarts):null;
             // Do not abandon an IPC append reply on cancellation: the entry ID is needed for exact cleanup.
             cancellationToken.ThrowIfCancellationRequested();
             appendSubmitted = true;
@@ -615,7 +702,8 @@ public sealed class MpvPlayerService : IAsyncDisposable
             }
             if (entry is null or < 0 || beforeAppend.ContainsKey(entry.Value))
                 throw new InvalidDataException(UiText.T("미리 준비한 다음 영상 항목을 확인하지 못했습니다.","Could not verify the preloaded next video entry.","事前準備した次の動画の項目を確認できませんでした。"));
-            added = new PreparedNext(session, entry.Value, expectedMediaGeneration, youtubeUrl, YouTubeService.NormalizeMaxHeight(maxHeight),audioOnly);
+            added = new PreparedNext(session, entry.Value, expectedMediaGeneration, youtubeUrl, YouTubeService.NormalizeMaxHeight(maxHeight),audioOnly)
+                {HlsStartStamp=openingStamp};
             lock (_stateLock) _preparedNext = added;
             if (cancellationToken.IsCancellationRequested || !ReferenceEquals(_session, session) || Snapshot.MediaGeneration != expectedMediaGeneration)
             {
@@ -630,6 +718,7 @@ public sealed class MpvPlayerService : IAsyncDisposable
         {
             if (appendSubmitted && session is not null && beforeAppend is not null)
                 await RecoverUnconfirmedAppendAsync(session, expectedMediaGeneration, beforeAppend, resolvedMediaUrl, added?.Entry).ConfigureAwait(false);
+            if(session is not null && beforeAppend is not null)await ReleaseOpeningWatchAsync(session).ConfigureAwait(false);
             throw;
         }
         finally { _loadGate.Release(); }
@@ -760,6 +849,7 @@ public sealed class MpvPlayerService : IAsyncDisposable
                 if (_activeEntry == prepared.Entry) return false;
                 if (ReferenceEquals(_preparedNext, prepared)) _preparedNext = null;
             }
+            await ReleaseOpeningWatchAsync(session).ConfigureAwait(false);
             return true;
         }
         catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or TimeoutException)
@@ -796,6 +886,7 @@ public sealed class MpvPlayerService : IAsyncDisposable
                     throw new InvalidDataException(UiText.T("미리 준비한 영상 정리를 확인하지 못했습니다.","Could not verify cleanup of the preloaded video.","事前準備した動画のクリーンアップを確認できませんでした。"));
             }
             lock (_stateLock) if (ReferenceEquals(_preparedNext,prepared)) _preparedNext = null;
+            await ReleaseOpeningWatchAsync(session).ConfigureAwait(false);
         }
         catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or ObjectDisposedException or OperationCanceledException)
         {
@@ -819,6 +910,10 @@ public sealed class MpvPlayerService : IAsyncDisposable
 
     private async Task<bool> AdoptPreparedAsync(Session session, PreparedNext prepared, long generation, CancellationToken cancellationToken, bool startPaused,PauseIntent? pauseIntent)
     {
+        // A warning during prefetch only invalidates the uncommitted candidate.
+        // It must never stop or change the currently playing item.
+        bool LostStart()=>prepared.HlsStartStamp is {} stamp && stamp!=Interlocked.Read(ref session.SkippedHlsStarts);
+        if(LostStart())return false;
         var playlist = await SendAsync(session, new object[] { "get_property", "playlist" }, cancellationToken).ConfigureAwait(false);
         if (playlist is not { ValueKind: JsonValueKind.Array } list) return false;
         var index = 0;
@@ -839,6 +934,8 @@ public sealed class MpvPlayerService : IAsyncDisposable
         {
             lock (_stateLock)
             {
+                if(LostStart())return false;
+                if(prepared.HlsStartStamp.HasValue)session.OpeningReady=ready;
                 _entryGenerations[prepared.Entry] = generation;
                 PruneEntryHistory();
                 active = _activeEntry == prepared.Entry;
@@ -857,6 +954,11 @@ public sealed class MpvPlayerService : IAsyncDisposable
             try { loaded = await ready.Task.WaitAsync(deadline.Token).ConfigureAwait(false); }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && !session.Token.IsCancellationRequested) { return false; }
             if (!loaded) return false;
+            if(prepared.HlsStartStamp.HasValue)
+            {
+                await SetOpeningWatchAsync(session,false,cancellationToken).ConfigureAwait(false);
+                if(LostStart())return false;
+            }
             lock (_stateLock) if (_endedEntries.ContainsKey(prepared.Entry)) return false;
             // Only trim after this exact entry has reached file-loaded. Resolve each removal's
             // fresh index by ID; old indexes shift as earlier history entries are removed.
@@ -877,11 +979,7 @@ public sealed class MpvPlayerService : IAsyncDisposable
             // Per-file pause=yes is applied asynchronously during loading. Apply the
             // requested state after file-loaded so an early unpause cannot be overwritten.
             await ApplyPlaybackPreferencesAsync(session, cancellationToken).ConfigureAwait(false);
-            var pauseCommand=new object[]{"set_property","pause",startPaused};
-            PauseIntent.State? submittedPause=null;
-            await SendAsync(session,pauseCommand,cancellationToken,
-                beforeWrite:()=>{submittedPause=pauseIntent?.Capture();pauseCommand[2]=submittedPause?.Paused??startPaused;}).ConfigureAwait(false);
-            if(submittedPause is {} acceptedPause)pauseIntent!.Confirm(acceptedPause);
+            await ApplyOpeningPauseAsync(session,startPaused,pauseIntent,cancellationToken).ConfigureAwait(false);
             try{if(!prepared.AudioOnly)await ApplySubtitlePreferenceAsync(session,generation,cancellationToken).ConfigureAwait(false);}
             catch(Exception ex)when(ex is InvalidDataException or InvalidOperationException ||
                 ex is IOException && ex.Message=="mpv IPC command timed out." && !session.Token.IsCancellationRequested && session.Pipe.IsConnected)
@@ -898,6 +996,7 @@ public sealed class MpvPlayerService : IAsyncDisposable
             {
                 // Fallback keeps this media generation but replaces the entry.
                 // Ignore any late file events from the abandoned provisional entry.
+                session.OpeningReady=null;
                 if (!adoptionCommitted && ReferenceEquals(_session, session) &&
                     _snapshot.MediaGeneration == generation && IsCurrentEntry(prepared.Entry))
                 {
@@ -1028,7 +1127,14 @@ public sealed class MpvPlayerService : IAsyncDisposable
         options["cache-on-disk"]="no";
         options["demuxer-max-bytes"]="32MiB";
         options["demuxer-max-back-bytes"]=live?LiveBackwardCacheBytes:"8MiB";
-        if(!live)return;
+        if(!live)
+        {
+            // With the default HLS demuxer a single failed request can discard
+            // segment zero and rebase the next segment to 0:00. Set this on each
+            // VOD, including the one whose options mpv uses to open a preload.
+            options["demuxer-lavf-o"]="seg_max_retry=2";
+            return;
+        }
         // The unused forward budget otherwise increases the backward allowance.
         options["demuxer-donate-buffer"]="no";
         // mpv opens a prefetched URL with the current file's demuxer options,
@@ -1881,6 +1987,18 @@ public sealed class MpvPlayerService : IAsyncDisposable
     {
         switch (eventName)
         {
+            case "log-message":
+                if(message.TryGetProperty("prefix",out var prefix) && prefix.ValueKind==JsonValueKind.String && prefix.ValueEquals("ffmpeg/demuxer") &&
+                    message.TryGetProperty("text",out var detail) && detail.ValueKind==JsonValueKind.String &&
+                    detail.GetString()?.Trim()=="hls: Segment 0 of playlist 0 failed too many times, skipping")
+                    lock(_stateLock)
+                    {
+                        Interlocked.Increment(ref session.SkippedHlsStarts);
+                        // Do not depend on later segments for a file-loaded or
+                        // end-file event. Those requests might also be blocked.
+                        session.OpeningReady?.TrySetResult(false);
+                    }
+                break;
             case "start-file":
                 if (message.TryGetProperty("playlist_entry_id", out var id) && id.TryGetInt64(out var entry))
                     lock (_stateLock)
@@ -2410,6 +2528,9 @@ public sealed class MpvPlayerService : IAsyncDisposable
         public long DirectEntry = -1;
         public long CookieMetadataEntry = -1;
         public long CachePrefetchGeneration = -1;
+        public long SkippedHlsStarts;
+        public TaskCompletionSource<bool>? OpeningReady;
+        public bool WatchingHls;
         public long ErrorMetadataGeneration = -1;
         public bool HasPlaybackCookies;
         public long MediaGeneration;
@@ -2427,7 +2548,10 @@ public sealed class MpvPlayerService : IAsyncDisposable
         public bool DisconnectReported;
     }
 
-    private sealed record PreparedNext(Session Session, long Entry, long OriginGeneration, string VideoUrl, int MaxHeight,bool AudioOnly);
+    private sealed record PreparedNext(Session Session, long Entry, long OriginGeneration, string VideoUrl, int MaxHeight,bool AudioOnly)
+    {
+        public long? HlsStartStamp {get;init;}
+    }
     private sealed record SelectedExternalSubtitle(long Id,long LastUsed);
     private sealed record ExtractionMetadata(long Generation,int? Status,string? Code);
     private sealed record ExtractionFailure(long Generation,string Code);

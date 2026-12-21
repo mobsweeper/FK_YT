@@ -521,10 +521,11 @@ public sealed class DataStore
         }
         return result;
     }
-    public double GetResumePosition(string account,string videoId)
+    public double GetResumePosition(string account,string videoId)=>GetResumePoint(account,videoId).Position;
+    internal (double Position,double Duration) GetResumePoint(string account,string videoId)
     {
         using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT position,duration FROM history WHERE account=$a AND video_id=$v";
         c.Parameters.AddWithValue("$a",account);c.Parameters.AddWithValue("$v",videoId);using var r=c.ExecuteReader();
-        if(!r.Read())return 0;var p=r.GetDouble(0);var d=r.GetDouble(1);return d>0 && p>=d-3?0:p;
+        if(!r.Read())return default;var p=r.GetDouble(0);var d=r.GetDouble(1);return (d>0 && p>=d-3?0:p,d);
     }
 }

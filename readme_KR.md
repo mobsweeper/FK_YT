@@ -1,4 +1,4 @@
-# FK_YT 1.4.1
+# FK_YT 1.4.2
 
 **[English guide](README.md)** · [한국어](readme_KR.md)
 
@@ -8,7 +8,7 @@ Windows용 개인 YouTube 뷰어. 웹페이지 대신 필요한 목록과 플레
 
 Windows x64용 **포터블 ZIP**을 권장합니다. ZIP을 쓰기 가능한 새 폴더에 전부 풀고, 압축을 푼 곳의 `FK_YT` 폴더에서 `FK_YT.exe`를 실행하세요.
 
-[포터블 ZIP](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.1/FK_YT-1.4.1-portable.zip) · [Windows x64 설치기](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.1/FK_YT-1.4.1-Setup-x64.exe) · [SHA256SUMS.txt](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.1/SHA256SUMS.txt) · [GitHub 릴리스 및 패치노트](https://github.com/mobsweeper/FK_YT/releases/tag/v1.4.1)
+[포터블 ZIP](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.2/FK_YT-1.4.2-portable.zip) · [Windows x64 설치기](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.2/FK_YT-1.4.2-Setup-x64.exe) · [SHA256SUMS.txt](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.2/SHA256SUMS.txt) · [GitHub 릴리스 및 패치노트](https://github.com/mobsweeper/FK_YT/releases/tag/v1.4.2)
 
 ![FK_YT에서 INMU KING / YAJU-MC를 3분 3초에 멈춘 화면. 파란 정장을 입은 남자가 바닥에 누워 있습니다.](assets/screenshots/inmu-king-ko.png)
 
@@ -110,7 +110,7 @@ RYD와 YouTube 등 접속한 서비스는 일반 네트워크 요청의 IP 주�
 - 일반 사용자는 **.NET·Python·Deno·mpv·FFmpeg나 SDK를 따로 설치할 필요가 없습니다.** 실행에 쓰는 런타임·도구는 앱 폴더에 포함되어 있습니다. 설치기는 Windows 기본 64비트 PowerShell을 사용합니다.
 - 로그인 연결에는 Firefox 또는 직접 준비한 Netscape 형식 쿠키 파일을 사용합니다. 로그인 없이 검색·일부 영상 재생도 가능합니다.
 
-**1.4.1 포터블과 설치형은 같은 앱 DLL과 하나의 공통 앱 소스를 사용합니다.** 설치기가 `FK_YT.install-mode`를 추가해 Windows 사용자별 데이터 경로를 선택합니다. 아래는 1.4.1에 동봉한 버전입니다. 사용자가 수동 업데이트한 도구 버전은 이 표와 다를 수 있습니다.
+**1.4.2 포터블과 설치형은 같은 앱 DLL과 하나의 공통 앱 소스를 사용합니다.** 설치기가 `FK_YT.install-mode`를 추가해 Windows 사용자별 데이터 경로를 선택합니다. 아래는 1.4.2에 동봉한 버전입니다. 사용자가 수동 업데이트한 도구 버전은 이 표와 다를 수 있습니다.
 
 | 배포에 포함된 구성 요소 | 버전 / 빌드 | 역할 |
 | --- | --- | --- |
@@ -131,7 +131,7 @@ RYD와 YouTube 등 접속한 서비스는 일반 네트워크 요청의 IP 주�
 
 ### 포터블과 설치형
 
-[포터블 ZIP](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.1/FK_YT-1.4.1-portable.zip)을 쓰기 가능한 새 폴더에 전부 푼 뒤 `FK_YT` 폴더 안의 `FK_YT.exe`를 실행하세요. 설치형은 [Setup EXE](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.1/FK_YT-1.4.1-Setup-x64.exe)를 실행해 관리자 요청을 승인한 뒤, 설치가 끝나면 시작 메뉴에서 **FK_YT (System)**을 여세요. 두 패키지의 앱과 재생 도구는 같습니다.
+[포터블 ZIP](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.2/FK_YT-1.4.2-portable.zip)을 쓰기 가능한 새 폴더에 전부 푼 뒤 `FK_YT` 폴더 안의 `FK_YT.exe`를 실행하세요. 설치형은 [Setup EXE](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.2/FK_YT-1.4.2-Setup-x64.exe)를 실행해 관리자 요청을 승인한 뒤, 설치가 끝나면 시작 메뉴에서 **FK_YT (System)**을 여세요. 두 패키지의 앱과 재생 도구는 같습니다.
 
 설치기는 보호된 임시 폴더의 고정 파일마다 SHA-256을 한 번 검사하고, 같은 단계 안에서 폴더 권한 확인 결과를 재사용합니다. 설치 중에는 파일 경로·종류·길이도 확인합니다.
 
@@ -163,9 +163,9 @@ FK_YT를 완전히 종료한 뒤 Windows **설정 → 앱 → FK_YT → 제거**
 
 ### 파일 확인과 개발자 안내
 
-PowerShell에서 `Get-FileHash -Algorithm SHA256 -LiteralPath '.\FK_YT-1.4.1-portable.zip'`을 실행해 받은 파일의 SHA-256을 비교하세요. 설치기를 받았다면 `FK_YT-1.4.1-Setup-x64.exe`를 지정하세요. 설치기는 게시자 코드 서명 없이 제공합니다. [SHA256SUMS.txt](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.1/SHA256SUMS.txt) · [배포 파일 목록](docs/RELEASE-1.4.1.md#release-files)
+PowerShell에서 `Get-FileHash -Algorithm SHA256 -LiteralPath '.\FK_YT-1.4.2-portable.zip'`을 실행해 받은 파일의 SHA-256을 비교하세요. 설치기를 받았다면 `FK_YT-1.4.2-Setup-x64.exe`를 지정하세요. 설치기는 게시자 코드 서명 없이 제공합니다. [SHA256SUMS.txt](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.2/SHA256SUMS.txt) · [배포 파일 목록](docs/RELEASE-1.4.2.md#release-files)
 
-앱과 워커 소스는 `FK_YT-1.4.1-source.zip`, NSIS 설치기 구현과 빌드 입력은 별도 `FK_YT-1.4.1-installer-source.zip`에 있습니다. [빌드 안내](docs/BUILD-1.4.1.md) · [소스와 배포 안내](docs/RELEASE-1.4.1.md#source-and-build)
+앱과 워커 소스는 `FK_YT-1.4.2-source.zip`, NSIS 설치기 구현과 빌드 입력은 별도 `FK_YT-1.4.2-installer-source.zip`에 있습니다. [빌드 안내](docs/BUILD-1.4.2.md) · [소스와 배포 안내](docs/RELEASE-1.4.2.md#source-and-build)
 
 ## 7. 기본 사용법
 
@@ -221,8 +221,8 @@ README.md              메인 화면의 영문·한국어 README
 readme_KR.md            한국어 안내
 readme_EN.md            English guide
 assets/screenshots/    예시 데이터를 사용한 앱 화면
-docs/RELEASE-1.4.1.md     배포 파일·해시·설치·대응 소스
-docs/BUILD-1.4.1.md     현재 앱 빌드 안내
+docs/RELEASE-1.4.2.md     배포 파일·해시·설치·대응 소스
+docs/BUILD-1.4.2.md     현재 앱 빌드 안내
 docs/RELEASE-1.3.1.md   이전 배포 기록
 docs/BUILD-1.1.2.md     이전 버전 빌드·배포 조립 안내
 src/                    C# WPF 앱, 플레이어 제어, 계정·저장 서비스
@@ -232,7 +232,7 @@ dependencies.lock.json  개발 도구와 과거 공급사 런타임의 잠금 �
 LICENSE / license.md    MIT 라이선스·배포 안내
 ```
 
-`tools/`, `runtime/`, `dist/`, `data/`는 로컬 빌드·실행 과정에서 생기는 폴더입니다. 설치기 소스는 별도 `FK_YT-1.4.1-installer-source.zip`으로 받을 수 있습니다. 사용자 데이터나 개인백업은 배포 파일에 포함하지 않습니다.
+`tools/`, `runtime/`, `dist/`, `data/`는 로컬 빌드·실행 과정에서 생기는 폴더입니다. 설치기 소스는 별도 `FK_YT-1.4.2-installer-source.zip`으로 받을 수 있습니다. 사용자 데이터나 개인백업은 배포 파일에 포함하지 않습니다.
 
 ## 9. 제한 사항
 
@@ -278,9 +278,9 @@ yt-dlp 소스와 번들 EXE의 구분은 [프로젝트의 라이선스 설명](h
 
 최종 mpv는 원본 커밋에 빌드 식별용 버전 메타데이터 변경을 적용해 FK_YT에서 만든 바이너리입니다. FFmpeg는 MSYS2 UCRT64 빌드와 해당 의존 라이브러리 묶음입니다. 예전 Bootstrap의 shinchiro/Gyan 바이너리와 같다고 표시하지 않습니다. 원본과 수정 부분의 고지·빌드 지침을 함께 보존했습니다.
 
-동봉한 yt-dlp 2026.11.23의 대응 소스는 1.4.1 앱 소스 ZIP에 포함합니다. mpv와 FFmpeg의 대응 소스는 FK_YT에서 준비한 v1.1.2 미디어 소스 모음 두 개입니다. 두 파일은 **독립 ZIP**입니다. 둘 다 받아 **같은 폴더에 part1 → part2 순서로** 푸세요. [1.4.1 앱 소스](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.1/FK_YT-1.4.1-source.zip) · [미디어 part 1](https://github.com/mobsweeper/FK_YT/releases/download/v1.1.2/FK_YT_mpv-FFmpeg-part1.zip) · [미디어 part 2](https://github.com/mobsweeper/FK_YT/releases/download/v1.1.2/FK_YT_mpv-FFmpeg-part2.zip)
+동봉한 yt-dlp 2026.11.23의 대응 소스는 1.4.2 앱 소스 ZIP에 포함합니다. mpv와 FFmpeg의 대응 소스는 FK_YT에서 준비한 v1.1.2 미디어 소스 모음 두 개입니다. 두 파일은 **독립 ZIP**입니다. 둘 다 받아 **같은 폴더에 part1 → part2 순서로** 푸세요. [1.4.2 앱 소스](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.2/FK_YT-1.4.2-source.zip) · [미디어 part 1](https://github.com/mobsweeper/FK_YT/releases/download/v1.1.2/FK_YT_mpv-FFmpeg-part1.zip) · [미디어 part 2](https://github.com/mobsweeper/FK_YT/releases/download/v1.1.2/FK_YT_mpv-FFmpeg-part2.zip)
 
-1.4.1 배포 안내에서 앱·설치기 소스, 해시, 번들 도구의 대응 소스를 확인할 수 있습니다. 별도 소스 접근 비용을 받지 않습니다. 재배포할 때도 실행 파일과 대응 소스를 함께 접근할 수 있게 유지해야 합니다. v1.1.2의 소스 대응표에는 그대로 사용하는 미디어 ZIP 두 개와 해시가 적혀 있습니다. [1.4.1 배포 안내](docs/RELEASE-1.4.1.md#corresponding-source) · [v1.1.2 소스 대응표](docs/SOURCE-ACCESS-1.1.2.txt) · [추가 라이선스 고지](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.1/LICENSES-SUPPLEMENT.txt)
+1.4.2 배포 안내에서 앱·설치기 소스, 해시, 번들 도구의 대응 소스를 확인할 수 있습니다. 별도 소스 접근 비용을 받지 않습니다. 재배포할 때도 실행 파일과 대응 소스를 함께 접근할 수 있게 유지해야 합니다. v1.1.2의 소스 대응표에는 그대로 사용하는 미디어 ZIP 두 개와 해시가 적혀 있습니다. [1.4.2 배포 안내](docs/RELEASE-1.4.2.md#corresponding-source) · [v1.1.2 소스 대응표](docs/SOURCE-ACCESS-1.1.2.txt) · [추가 라이선스 고지](https://github.com/mobsweeper/FK_YT/releases/download/v1.4.2/LICENSES-SUPPLEMENT.txt)
 
 이전 미디어 소스 배포 당시 배포자 메타데이터·깨진 링크를 복구하고 출처를 기록한 법적 고지 파일 6개를 추가했습니다. native Windows 빌드에 쓰이지 않는 macOS 전용 crate ZIP 4개는 제외했으며, 플랫폼 공통 upstream 잠금 파일은 그대로 보존했습니다. 복구 근거가 없는 과거 URL은 미확보로 표기했습니다. [당시 라이선스 점검 기록](docs/LICENSING-1.1.md)
 

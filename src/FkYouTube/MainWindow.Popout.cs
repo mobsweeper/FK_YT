@@ -351,49 +351,59 @@ public partial class MainWindow
     }
 
     private bool _playbackSetupFailed;
+    private bool IsInitialPositionPlaceholder(PlaybackSnapshot snapshot) =>
+        snapshot.Position == 0 && snapshot.PositionRevision == 0 && !_hasObservedPositivePosition && !_canSaveZeroPosition;
+
+    private string UpdatePlaybackTime(Slider slider, PlaybackSnapshot? snapshot, bool dragging, string liveLabel)
+    {
+        if (snapshot is not null && ConfigureLiveSeek(slider, snapshot))
+            return ConfirmedLiveEndStatus(snapshot) is null
+                ? liveLabel + " · " + VideoItem.FormatTime(snapshot.Position)
+                : VideoItem.FormatTime(snapshot.Position) + " / " + VideoItem.FormatTime(snapshot.Duration);
+
+        var position = snapshot?.Position ?? 0;
+        var duration = snapshot?.Duration ?? 0;
+        if (!_playbackSetupFailed && snapshot?.Ended != true && _current?.LiveStatus is "not_live" or "was_live")
+        {
+            if (!ValidPlaybackTime(duration)) duration = _lastValidDuration;
+            if (snapshot is null || IsInitialPositionPlaceholder(snapshot))
+                position = _lastValidPosition;
+        }
+        // Keep a resume preview read-only until the native clock is available.
+        slider.IsEnabled = snapshot is { Loaded: true } && ValidPlaybackTime(snapshot.Duration) &&
+            (position == 0 || !IsInitialPositionPlaceholder(snapshot));
+        slider.Minimum = 0;
+        if (snapshot is null) slider.ToolTip = null;
+        if (snapshot is null || !dragging && !_pendingSeek.HasValue)
+        {
+            slider.Maximum = ValidPlaybackTime(duration) ? Math.Max(1, duration) : 1;
+            slider.Value = ValidPlaybackTime(duration) && double.IsFinite(position) ? Math.Clamp(position, 0, slider.Maximum) : 0;
+        }
+        if (snapshot is null && _playbackSetupFailed)
+            return UiText.T("재생 실패", "Playback failed", "再生失敗");
+        if (snapshot is null && position == 0 && duration == 0)
+            return UiText.T("준비 중…", "Loading…", "準備中…");
+        return VideoItem.FormatTime(position) + " / " + (ValidPlaybackTime(duration) ? VideoItem.FormatTime(duration) : "--:--");
+    }
+
     private void ResetPlaybackDisplay()
     {
         if (_current is null) return;
-        static void ResetBar(Slider slider)
-        {
-            slider.IsEnabled = false;
-            slider.Minimum = 0;
-            slider.Maximum = 1;
-            slider.Value = 0;
-            slider.ToolTip = null;
-        }
-        // A failed status lookup produces no new mpv snapshot.
-        var label = !_playbackSetupFailed ? UiText.T("준비 중…", "Loading…", "準備中…") :
-            UiText.T("재생 실패", "Playback failed", "再生失敗");
-        ResetBar(SeekSlider);
-        TimeLabel.Text = label;
+        TimeLabel.Text = UpdatePlaybackTime(SeekSlider, null, false, "");
         DecoderLabel.Text = "";
         TimestampButton.IsEnabled = false;
         if (_popoutWindow is not null) _popoutWindow.Title = "FK_YT · " + _current.Title;
-        if (_popoutSeek is not null) ResetBar(_popoutSeek);
-        if (_popoutTime is not null) _popoutTime.Text = label;
+        if (_popoutSeek is not null) UpdatePlaybackTime(_popoutSeek, null, false, "");
+        if (_popoutTime is not null) _popoutTime.Text = TimeLabel.Text;
     }
 
     private void UpdatePopoutSnapshot(PlaybackSnapshot snapshot)
     {
         if (_popoutWindow is null || _popoutSeek is null) return;
         if (_current is not null) _popoutWindow.Title = "FK_YT · " + _current.Title;
-        var live = ConfigureLiveSeek(_popoutSeek, snapshot);
-        if (!live)
-        {
-            _popoutSeek.IsEnabled = snapshot.Loaded && snapshot.Duration > 0;
-            if (!_popoutSeekDragging && !_pendingSeek.HasValue)
-            {
-                _popoutSeek.Minimum = 0;
-                _popoutSeek.Maximum = Math.Max(1, snapshot.Duration);
-                _popoutSeek.Value = Math.Clamp(snapshot.Position, 0, _popoutSeek.Maximum);
-            }
-        }
+        var label = UpdatePlaybackTime(_popoutSeek, snapshot, _popoutSeekDragging, UiText.T("실시간", "LIVE", "ライブ"));
         RefreshLiveControls(snapshot);
-        if (_popoutTime is not null)
-            _popoutTime.Text = live && ConfirmedLiveEndStatus(snapshot) is null
-                ? UiText.T("실시간", "LIVE", "ライブ") + " · " + VideoItem.FormatTime(snapshot.Position)
-                : VideoItem.FormatTime(snapshot.Position) + " / " + VideoItem.FormatTime(snapshot.Duration);
+        if (_popoutTime is not null) _popoutTime.Text = label;
         UpdatePauseControls();
         UpdatePopoutSkipButtons();
     }

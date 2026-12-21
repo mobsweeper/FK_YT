@@ -1,14 +1,14 @@
-FK_YT 1.4.1 · Windows x64 사용설명서
+FK_YT 1.4.2 · Windows x64 사용설명서
 
 시작하기
 
-1. 아래 릴리스 페이지에서 FK_YT-1.4.1-portable.zip을 받으세요.
+1. 아래 릴리스 페이지에서 FK_YT-1.4.2-portable.zip을 받으세요.
 2. 쓰기 가능한 새 폴더에 전부 압축을 풉니다. FK_YT 폴더에서 FK_YT.exe를 실행하세요.
 3. 검색어 또는 YouTube 주소를 입력한 뒤 결과에서 영상을 엽니다. 구독과 맞춤 홈을 쓰려면 설정 · 로그인에서 YouTube 전용 Firefox 프로필을 연결하세요.
 
-PC 전체에 설치하려면 FK_YT-1.4.1-Setup-x64.exe를 실행해 관리자 요청을 승인하세요. 설치가 끝나면 시작 메뉴에서 FK_YT (System)을 엽니다. 두 배포본 모두 실행 환경과 재생 도구를 포함합니다. 압축을 풀거나 설치한 뒤에는 앱 파일을 한곳에 두세요.
+PC 전체에 설치하려면 FK_YT-1.4.2-Setup-x64.exe를 실행해 관리자 요청을 승인하세요. 설치가 끝나면 시작 메뉴에서 FK_YT (System)을 엽니다. 두 배포본 모두 실행 환경과 재생 도구를 포함합니다. 압축을 풀거나 설치한 뒤에는 앱 파일을 한곳에 두세요.
 
-https://github.com/mobsweeper/FK_YT/releases/tag/v1.4.1
+https://github.com/mobsweeper/FK_YT/releases/tag/v1.4.2
 배포 파일, SHA256SUMS.txt, 패치노트는 릴리스 페이지에 있습니다.
 
 탐색과 재생

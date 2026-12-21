@@ -395,15 +395,19 @@ public partial class MainWindow : Window
         _liveReconnectAttempts=0;
         return await PlayVideoCoreAsync(item,preserveWatch,explicitStart,rememberHistory,liveEdge:preserveWatch && _liveEdgePlayback);
     }
-    private double GetPlaybackStartPosition(VideoItem item,double? explicitStart,string accountKey,bool incognito)
+    private static bool ValidPlaybackTime(double seconds)=>seconds>0 && seconds<TimeSpan.MaxValue.TotalSeconds;
+    private (double Position,double Duration) GetPlaybackStart(VideoItem item,double? explicitStart,string accountKey,bool incognito,double retainedDuration)
     {
-        if(item.LiveStatus is "is_live" or "is_upcoming" or "post_live")return 0;
-        if(explicitStart is {} requested)return requested;
-        if(incognito)return 0;
+        if(item.LiveStatus is "is_live" or "is_upcoming" or "post_live")return default;
+        var duration=ValidPlaybackTime(retainedDuration)?retainedDuration:item.Duration.GetValueOrDefault();
+        if(!ValidPlaybackTime(duration))duration=0;
+        if(explicitStart is {} requested)return (ValidPlaybackTime(requested)?requested:0,duration);
+        if(incognito)return (0,duration);
         var key=accountKey+":"+item.Id;
-        return _pendingPositions.TryGetValue(key,out var pending)
-            ?pending.Duration>0 && pending.Position>=pending.Duration-3?0:pending.Position
-            :_store.GetResumePosition(accountKey,item.Id);
+        var (position,savedDuration)=_pendingPositions.TryGetValue(key,out var pending)
+            ?(pending.Duration>0 && pending.Position>=pending.Duration-3?0:pending.Position,pending.Duration)
+            :_store.GetResumePoint(accountKey,item.Id);
+        return (ValidPlaybackTime(position)?position:0,ValidPlaybackTime(savedDuration)?savedDuration:duration);
     }
     private async Task<bool> PlayVideoCoreAsync(VideoItem item,bool preserveWatch=false,double? explicitStart=null,bool rememberHistory=true,CancellationToken recoveryToken=default,bool liveEdge=false,PlaybackTrailBoundary? historyBoundary=null)
     {
@@ -412,10 +416,11 @@ public partial class MainWindow : Window
         preserveWatch=preserveWatch && _current is {} previous && previous.Id==item.Id && previous.Url==item.Url;
         if(preserveWatch)item=_current!;
         if(!TryPersistHistoryDraft() || !SavePosition())return false;
-        double start;
+        var retainedDuration=preserveWatch && item.LiveStatus is "not_live" or "was_live"?_lastValidDuration:0;
+        (double Position,double Duration) start;
         try
         {
-            start=GetPlaybackStartPosition(item,explicitStart,playbackAccountKey,playbackIncognito);
+            start=GetPlaybackStart(item,explicitStart,playbackAccountKey,playbackIncognito,retainedDuration);
         }
         catch(Exception error)when(IsStorageError(error))
         {SetStatus(()=>UiText.T("이어보기 위치를 읽지 못했습니다. 현재 영상을 유지합니다. 저장소 접근 문제를 해결한 뒤 다시 시도해 주세요.","Could not read the resume position. The current video was kept. Resolve the storage access issue and try again.","再開位置を読み取れませんでした。現在の動画を維持します。保存先へのアクセスの問題を解決してから、もう一度お試しください。"));return false;}
@@ -463,7 +468,7 @@ public partial class MainWindow : Window
         RefreshLiveControls(null);
         if(!preserveWatch)ResetQualityDisplay(item);
         if(!preserveWatch){_watch.Reset();_historyWatch.Reset();_historyEventId=Guid.NewGuid().ToString("N");SelectPlaybackQueue(item);_autoplaySeen.Add(item.Id);}
-        _lastValidPosition=start;_lastValidDuration=item.Duration??0;
+        (_lastValidPosition,_lastValidDuration)=start;
         PlayingTitle.Text=item.Title;
         RefreshDescriptionPublication();
         _playbackSetupFailed=false;
@@ -543,11 +548,12 @@ public partial class MainWindow : Window
                 {
                     // A stale live occurrence can now be a VOD with its own saved
                     // resume point. Explicit zero and Incognito still take priority.
-                    try{_lastValidPosition=GetPlaybackStartPosition(item,explicitStart,playbackAccountKey,playbackIncognito);}
+                    try{(_lastValidPosition,_lastValidDuration)=GetPlaybackStart(item,explicitStart,playbackAccountKey,playbackIncognito,retainedDuration);}
                     catch(Exception error)when(IsStorageError(error))
                     {throw new IOException(UiText.T("녹화본의 이어보기 위치를 읽지 못해 재생을 시작하지 않았습니다. 저장소 접근 문제를 확인해 주세요.",
                         "Playback was not started because the recording's resume position could not be read. Check storage access.",
                         "録画の再開位置を読み取れなかったため、再生を開始しませんでした。保存先へのアクセスを確認してください。"),error);}
+                    ResetPlaybackDisplay();
                 }
             }
             async Task<PlaybackResolution> ResolveSelectedPlaybackAsync(CancellationToken resolveToken)
@@ -598,7 +604,12 @@ public partial class MainWindow : Window
             if(_closing || token.IsCancellationRequested || generation!=_videoGeneration)return false;
             await _player.CommandAsync(token,"set_property","speed",_settings.Speed);
             if(_closing || token.IsCancellationRequested || generation!=_videoGeneration)return false;
-            if(!audioOnly && preparedResolutions is {Count:>0})PublishPlaybackResolutions(item,preparedResolutions);
+            if(!audioOnly && preparedResolutions is {Count:>0})
+            {
+                if(_player.Snapshot is {RecoveredVodHeight:int height} result && result.MediaGeneration==_expectedMediaGeneration &&
+                    !preparedResolutions.Contains(height))preparedResolutions=preparedResolutions.Append(height).Order().ToArray();
+                PublishPlaybackResolutions(item,preparedResolutions);
+            }
             // Native VOD still resolves its media in mpv; an unknown live status
             // may have needed a metadata probe above. Fetch the format list on demand.
             if(!audioOnly && preparedCaptions.Count>0)_=TrackSubtitleTaskAsync(LoadPreparedCaptionsAsync(preparedCaptions,generation));
@@ -687,7 +698,7 @@ public partial class MainWindow : Window
         // Preserve a matching explicit zero intent before clearing its UI marker.
         // An automatic initial zero, expired request, or live observation cannot grant it.
         var observedZeroSeek=isVodPosition && _pendingSeek==0 && _pendingLiveSeek is null &&
-            snapshot.Loaded && !snapshot.Seeking && !snapshot.Ended && snapshot.Position==0 &&
+            snapshot.Loaded && !snapshot.Seeking && !snapshot.Ended && snapshot.Position==0 && snapshot.PositionRevision>_positionBeforeSeek &&
             (_clock.Elapsed.TotalSeconds-_pendingSeekAt) is >=0 and <=5;
         if(_pendingSeek is {} target)
         {
@@ -703,23 +714,23 @@ public partial class MainWindow : Window
                 _seekRecheck?.Cancel();
             }
         }
-        UpdatePopoutSnapshot(snapshot);
         if(snapshot.HasEverLoaded)_hasLoadedCurrent=true;
         CompletePlaybackSelection();
         if(_player.CanReleasePlaybackCookies(_expectedMediaGeneration)){_playCookie?.Dispose();_playCookie=null;}
         if(snapshot.Loaded)_=EnsurePrefetchAsync();
         if(snapshot.Ended || !isVodPosition)_canSaveZeroPosition=false;
-        if(snapshot.Loaded && !snapshot.Seeking && double.IsFinite(snapshot.Position))
+        if(!isVodPosition || ValidPlaybackTime(snapshot.Duration))_lastValidDuration=snapshot.Duration;
+        // file-loaded and pause can arrive before mpv has published any time-pos.
+        if(snapshot.Loaded && !snapshot.Seeking && double.IsFinite(snapshot.Position) &&
+            (!isVodPosition || observedZeroSeek || !IsInitialPositionPlaceholder(snapshot)))
         {
             if(snapshot.Position>0)_hasObservedPositivePosition=true;
             _canSaveZeroPosition=isVodPosition && snapshot.Position==0 && !snapshot.Ended &&
                 (_hasObservedPositivePosition || observedZeroSeek || _canSaveZeroPosition);
-            _lastValidPosition=snapshot.Position;_lastValidDuration=snapshot.Duration;
+            _lastValidPosition=snapshot.Position;
         }
-        var liveSeek=ConfigureLiveSeek(SeekSlider,snapshot);
-        if(!liveSeek){SeekSlider.Minimum=0;SeekSlider.IsEnabled=snapshot.Loaded && snapshot.Duration>0;}
-        if(!liveSeek && !_seekDragging && !_pendingSeek.HasValue){SeekSlider.Maximum=Math.Max(1,snapshot.Duration);SeekSlider.Value=Math.Clamp(snapshot.Position,0,SeekSlider.Maximum);}
-        TimeLabel.Text=liveSeek && ConfirmedLiveEndStatus(snapshot) is null?"LIVE · "+VideoItem.FormatTime(snapshot.Position):VideoItem.FormatTime(snapshot.Position)+" / "+VideoItem.FormatTime(snapshot.Duration);
+        UpdatePopoutSnapshot(snapshot);
+        TimeLabel.Text=UpdatePlaybackTime(SeekSlider,snapshot,_seekDragging,"LIVE");
         UpdatePauseControls();
         RefreshDecoderLabel(snapshot);
         if(_watch.Observe(_clock.Elapsed.TotalSeconds,snapshot.Position,snapshot.Duration,snapshot.Speed,snapshot.Paused,snapshot.Buffering,snapshot.Seeking,snapshot.Loaded))
@@ -1000,7 +1011,8 @@ public partial class MainWindow : Window
     {
         if(_store.HasSettingsLoadFailure || _settings.Incognito)return true;
         if(_current?.LiveStatus is "is_live" or "is_upcoming" or "post_live" || _snapshot?.IsLive==true){FlushPendingPositions();return true;}
-        if(_current==null || _lastValidPosition<0 || (_lastValidPosition==0 && !_canSaveZeroPosition) || !_hasLoadedCurrent)
+        // Previewing the requested start is not evidence that playback reached it.
+        if(_current==null || _lastValidPosition<0 || (_lastValidPosition==0 ? !_canSaveZeroPosition : !_hasObservedPositivePosition) || !_hasLoadedCurrent)
         {FlushPendingPositions();return true;}
         var key=_settings.AccountKey+":"+_current.Id;
         if(key==_lastSavedKey && Math.Abs(_lastValidPosition-_lastSavedPosition)<0.1 && !_pendingPositions.ContainsKey(key)){FlushPendingPositions();return true;}

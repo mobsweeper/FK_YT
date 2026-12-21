@@ -642,7 +642,7 @@ public sealed class YouTubeService
         if(status.IsUpcoming || status.LiveStatus=="post_live")return new(status,null,null);
         if(audioOnly && status.LiveStatus=="unknown")throw InvalidMetadata();
         if(preferVerifiedHls && !audioOnly && status.LiveStatus=="not_live" && TryVerifiedHlsVod(video,maxHeight,out var verifiedVod))
-            return new(status,verifiedVod,null);
+            return new(status,verifiedVod,null){DirectVodBackup=TryDirectVodBackup(video,maxHeight)};
         if(!status.IsLive)return new(status,ParsePreparedVideo(video,audioOnly),null);
         var height=NormalizeMaxHeight(maxHeight);
         if(video.TryGetProperty("formats",out var formats) && formats.ValueKind==JsonValueKind.Array)
@@ -674,6 +674,44 @@ public sealed class YouTubeService
         var selected=video.TryGetProperty("requested_formats",out var chosen)?chosen[0]:video;
         if(height>0 && selected.GetProperty("height").GetInt32()>height)throw UnsupportedLiveMedia();
         return new(status,null,single);
+    }
+
+    // Keep the extractor's own selection in memory only for an incomplete HLS
+    // opening. Never probe another account, start a second extraction or mix tracks.
+    private static PreparedVideo? TryDirectVodBackup(JsonElement video,int maxHeight)
+    {
+        if(!IsConsistentVodFormat(video,"not_live") || HasFailedFormatProbe(video))return null;
+        var formats=video.TryGetProperty("requested_formats",out var requested)
+            ? requested.ValueKind==JsonValueKind.Array ? requested.EnumerateArray().Take(3).ToArray() : Array.Empty<JsonElement>()
+            : [video];
+        if(formats.Length is <1 or >2)return null;
+        foreach(var format in formats)
+        {
+            if(!IsConsistentVodFormat(format,"not_live") || HasFailedFormatProbe(format) ||
+                !format.TryGetProperty("protocol",out var protocol) || protocol.ValueKind!=JsonValueKind.String || protocol.GetString()!="https" ||
+                !format.TryGetProperty("url",out var url) || url.ValueKind!=JsonValueKind.String || url.GetString() is not {} text ||
+                text.Length>16384 || text.Any(c=>char.IsControl(c)||char.IsWhiteSpace(c)||c=='\\') ||
+                !Uri.TryCreate(text,UriKind.Absolute,out var uri) || uri.Scheme!="https" || !uri.IsDefaultPort ||
+                !uri.Host.EndsWith(".googlevideo.com",StringComparison.OrdinalIgnoreCase) || uri.UserInfo.Length>0 ||
+                uri.Fragment.Length>0 || uri.AbsolutePath!="/videoplayback" ||
+                Regex.IsMatch(Uri.UnescapeDataString(uri.Query),@"[?&](?:begin|start|range|sq|end)=",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant))
+                return null;
+        }
+        var picture=formats[0];
+        var cap=NormalizeMaxHeight(maxHeight);
+        if(!picture.TryGetProperty("height",out var pixels) || pixels.ValueKind!=JsonValueKind.Number ||
+            !pixels.TryGetInt32(out var height) || height is <=0 or >16384 || cap>0 && height>cap)return null;
+        if(formats.Length==1 ? !HasMuxedCodecs(picture) :
+            !IsAudioOnlyFormat(formats[1]) || !picture.TryGetProperty("acodec",out var sound) || sound.ValueKind!=JsonValueKind.String ||
+            sound.GetString()!="none" || !picture.TryGetProperty("vcodec",out var codec) || codec.ValueKind!=JsonValueKind.String ||
+            codec.GetString() is null or "" or "none" or "images")return null;
+        try
+        {
+            var direct=ParsePreparedVideo(video);
+            if(!direct.Headers.All(h=>IsBenignLiveHeader(h.Key) && !h.Value.Any(char.IsControl)))return null;
+            return direct with{DirectHeight=height};
+        }
+        catch(InvalidDataException){return null;}
     }
 
     // Use only renditions in this account-verified response. No second extraction,
@@ -1025,10 +1063,14 @@ public sealed record PlaybackStatus(string VideoId,string LiveStatus,DateTimeOff
     public bool IsUpcoming=>LiveStatus=="is_upcoming";
     public bool HasEnded=>LiveStatus is "post_live" or "was_live";
 }
-public sealed record PlaybackResolution(PlaybackStatus Status,PreparedVideo? Vod,LiveHlsMedia? Live);
+public sealed record PlaybackResolution(PlaybackStatus Status,PreparedVideo? Vod,LiveHlsMedia? Live)
+{
+    internal PreparedVideo? DirectVodBackup {get;init;}
+}
 public sealed record LiveHlsMedia(string VideoId,string MediaUrl,IReadOnlyDictionary<string,string> Headers,IReadOnlyList<int> Resolutions,IReadOnlyList<PreparedCaption> Captions);
 public sealed record PreparedVideo(string MediaUrl,IReadOnlyDictionary<string,string> Headers,IReadOnlyList<int> Resolutions,IReadOnlyList<PreparedCaption> Captions,int? HttpChunkSize=null)
 {
+    internal int? DirectHeight {get;init;}
     public bool AudioOnly {get;init;}
     public PlaybackStatus? Status {get;init;}
     public bool RequiresVerifiedPlayback {get;init;}

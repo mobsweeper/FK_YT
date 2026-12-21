@@ -1,14 +1,14 @@
-FK_YT 1.4.1 · Windows x64 user guide
+FK_YT 1.4.2 · Windows x64 user guide
 
 Start
 
-1. Download FK_YT-1.4.1-portable.zip from the release page below.
+1. Download FK_YT-1.4.2-portable.zip from the release page below.
 2. Extract the whole ZIP into a new writable folder. Open FK_YT and double-click FK_YT.exe.
 3. Enter a search term or paste a YouTube URL, then choose a result to play it. For subscriptions or personalized Home, connect a dedicated YouTube Firefox profile in Settings · Sign in.
 
-The optional machine-wide installer is FK_YT-1.4.1-Setup-x64.exe. Approve the administrator prompt, complete Setup, then open FK_YT (System) from Start. Both packages include the app's runtime and playback tools. Keep the files together after extraction or install.
+The optional machine-wide installer is FK_YT-1.4.2-Setup-x64.exe. Approve the administrator prompt, complete Setup, then open FK_YT (System) from Start. Both packages include the app's runtime and playback tools. Keep the files together after extraction or install.
 
-https://github.com/mobsweeper/FK_YT/releases/tag/v1.4.1
+https://github.com/mobsweeper/FK_YT/releases/tag/v1.4.2
 The release page lists the downloads, SHA256SUMS.txt, and patch notes.
 
 Browse and play
